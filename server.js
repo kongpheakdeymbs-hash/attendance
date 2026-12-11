@@ -21,9 +21,10 @@ const ENV = process.env;
 const PORT = Number(ENV.PORT || 3000);
 const DATA_DIR = ENV.DATA_DIR || ENV.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
 const STAFF_PIN = ENV.STAFF_PIN || '';
-if (!STAFF_PIN || STAFF_PIN.length < 4) {
-  console.error('Set STAFF_PIN (at least 4 digits) in the environment / .env file.');
-  process.exit(1);
+const PIN_OK = STAFF_PIN.length >= 4;
+if (!PIN_OK) {
+  // Keep the public form running; staff and admin pages stay locked until a PIN is set.
+  console.error('STAFF_PIN is not set (needs at least 4 digits). Staff check-in and admin are LOCKED until you set it.');
 }
 
 const CONFIG = {
@@ -129,6 +130,7 @@ function extractId(raw) {
 const getRow = id => db.prepare('SELECT * FROM registrations WHERE id=?').get(extractId(id));
 
 function checkPin(pin) {
+  if (!PIN_OK) throw new UserError('Staff PIN is not set on the server yet. Add STAFF_PIN in Railway → Variables and redeploy.');
   const a = Buffer.from(String(pin || '')), b = Buffer.from(STAFF_PIN);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw new UserError('Wrong PIN / លេខសម្ងាត់មិនត្រឹមត្រូវ');
 }
