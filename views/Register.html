@@ -4,6 +4,13 @@
   <script src="/rpc.js"></script>
   <meta charset="utf-8">
   <?!= include('Styles'); ?>
+  <style>
+    .group-note { margin:0 0 4px; font-weight:700; color:var(--brand); font-family:'Kantumruy Pro',sans-serif; background:var(--brand-50); border:1px solid var(--brand-100); border-radius:10px; padding:8px 12px; }
+    .group-note span { font-weight:500; color:var(--muted); font-family:'Inter',sans-serif; font-size:14px; }
+    .group-note.active { background:var(--brand); color:#fff; border-color:var(--brand); }
+    .group-note.active span { color:#fff; opacity:.9; }
+    .group-note.active::after { content:' ✓ សម្រាប់អ្នក / applies to you'; font-size:13px; font-weight:500; }
+  </style>
 </head>
 <body>
 <?!= include('Brand'); ?>
@@ -36,18 +43,18 @@
     <div class="card"><div class="alert warn" style="margin:0">ការចុះឈ្មោះត្រូវបានបិទ។ / Registration is now closed.</div></div>
   <? } else { ?>
   <form id="f" class="card" novalidate autocomplete="on">
-    <h2><span class="step">1</span> ទំនាក់ទំនង / Contact</h2>
+    <h2>ទម្រង់ចុះឈ្មោះ / Registration form</h2>
     <p class="note">សូមមេត្តាបញ្ចូលទិន្នន័យខាងក្រោមឲ្យបានត្រឹមត្រូវ · Please fill in your details accurately.</p>
     <input type="text" name="website" class="hidden" tabindex="-1" autocomplete="off">
 
     <div class="field" data-f="email">
-      <label class="q" for="email">អ៊ីមែល <span class="en">/ Email</span> <span class="req">*</span></label>
+      <label class="q" for="email">1. អ៊ីមែល <span class="en">/ Email</span> <span class="req">*</span></label>
       <input type="email" id="email" name="email" inputmode="email" autocomplete="email" placeholder="name@example.com">
       <div class="errmsg">សូមបញ្ចូលអ៊ីមែលត្រឹមត្រូវ / Enter a valid email</div>
     </div>
 
     <div class="divider"></div>
-    <h2><span class="step">2</span> ព័ត៌មានផ្ទាល់ខ្លួន / Personal information</h2>
+    <label class="q" style="font-size:16px;color:var(--brand)">2. ព័ត៌មានផ្ទាល់ខ្លួន <span class="en">/ Personal information</span></label>
 
     <div class="field" data-f="nameKh">
       <label class="q" for="nameKh">គោត្តនាម និងនាមខ្លួន (ជាភាសាខ្មែរ) <span class="en">/ Full name in Khmer</span> <span class="req">*</span></label>
@@ -83,9 +90,8 @@
     </div>
 
     <div class="divider"></div>
-    <h2><span class="step">3</span> មុខងារ / Professional information</h2>
     <div class="field" data-f="position">
-      <label class="q">មុខងារបច្ចុប្បន្ន <span class="en">/ Current position</span> <span class="req">*</span></label>
+      <label class="q">3. មុខងារបច្ចុប្បន្ន <span class="en">/ Current position</span> <span class="req">*</span></label>
       <div class="opts">
         <label class="opt"><input type="radio" name="position" value="doctor"> វេជ្ជបណ្ឌិត <small>Medical doctor</small></label>
         <label class="opt"><input type="radio" name="position" value="resident"> និស្សិតឯកទេស <small>Specialist resident</small></label>
@@ -94,57 +100,100 @@
       </div>
       <div class="errmsg">សូមជ្រើសរើស / Please choose</div>
     </div>
+    <div class="field" data-f="positionOther">
+      <label class="q" for="positionOther">ប្រសិនបើ ផ្សេងៗ សូមបញ្ជាក់ <span class="en">/ If other, please specify</span></label>
+      <input type="text" id="positionOther" name="positionOther" placeholder="e.g. Nurse, Anesthetist">
+      <div class="errmsg">ចាំបាច់សម្រាប់ «ផ្សេងៗ» / Required when you choose Other</div>
+    </div>
 
-    <!-- Doctor / Other -->
-    <div id="secWork" class="sub hidden">
-      <div class="field show-other hidden" data-f="positionOther">
-        <label class="q" for="positionOther">សូមបញ្ជាក់មុខងារ <span class="en">/ Please specify your position</span> <span class="req">*</span></label>
-        <input type="text" id="positionOther" name="positionOther" placeholder="e.g. Nurse, Anesthetist">
-        <div class="errmsg">ចាំបាច់ / Required</div>
+    <div class="divider"></div>
+    <p class="group-note">សម្រាប់ វេជ្ជបណ្ឌិត និង ផ្សេងៗ · <span>For doctors and others (questions 4–6)</span></p>
+    <div class="field" data-f="workplace">
+      <label class="q" for="workplace">4. ទីកន្លែងបម្រើការងារ <span class="en">/ Workplace</span></label>
+      <input type="text" id="workplace" name="workplace" placeholder="e.g. Calmette Hospital">
+      <div class="errmsg">ចាំបាច់ / Required</div>
+    </div>
+    <div class="field" data-f="sector">
+      <label class="q">5. អង្គភាពរដ្ឋ/ស្ថាប័នឯកជន <span class="en">/ Public or private institution</span></label>
+      <div class="opts cols2">
+        <label class="opt"><input type="radio" name="sector" value="Public"> អង្គភាពរដ្ឋ <small>Public</small></label>
+        <label class="opt"><input type="radio" name="sector" value="Private"> ស្ថាប័នឯកជន <small>Private</small></label>
       </div>
-      <div class="field" data-f="workplace">
-        <label class="q" for="workplace">ទីកន្លែងបម្រើការងារ <span class="en">/ Workplace</span> <span class="req">*</span></label>
-        <input type="text" id="workplace" name="workplace" placeholder="e.g. Calmette Hospital">
-        <div class="errmsg">ចាំបាច់ / Required</div>
-      </div>
-      <div class="field" data-f="sector">
-        <label class="q">អង្គភាពរដ្ឋ/ស្ថាប័នឯកជន <span class="en">/ Public or private institution</span> <span class="req">*</span></label>
-        <div class="opts cols2">
-          <label class="opt"><input type="radio" name="sector" value="Public"> អង្គភាពរដ្ឋ <small>Public</small></label>
-          <label class="opt"><input type="radio" name="sector" value="Private"> ស្ថាប័នឯកជន <small>Private</small></label>
+      <div class="errmsg">សូមជ្រើសរើស / Please choose</div>
+    </div>
+    <div class="field" data-f="role">
+      <label class="q" for="role">6. តួនាទី <span class="en">/ Role</span></label>
+      <input type="text" id="role" name="role" placeholder="e.g. Urologist, Head of department">
+      <div class="errmsg">ចាំបាច់ / Required</div>
+    </div>
+
+    <div class="divider"></div>
+    <p class="group-note">សម្រាប់ និស្សិតវេជ្ជសាស្រ្ត · <span>For medical students (questions 7–8)</span></p>
+    <div class="field" data-f="studentUni">
+      <label class="q">7. និស្សិតវេជ្ជសាស្រ្ត សាកលវិទ្យាល័យ ឬ គ្រឹះស្ថានសិក្សា <span class="en">/ Medical student: university or institute</span></label>
+      <div class="opts">
+          <label class="opt"><input type="radio" name="studentUni" value="UHS"> សាកលវិទ្យាល័យវិទ្យាសាស្ត្រសុខាភិបាល (UHS)</label>
+          <label class="opt"><input type="radio" name="studentUni" value="HSI RCAF"> វិទ្យាស្ថានវិទ្យាសាស្ត្រសុខាភិបាលកងយោធពលខេមរភូមិន្ទ (HSI RCAF)</label>
+          <label class="opt"><input type="radio" name="studentUni" value="IU"> សាកលវិទ្យាល័យអន្តរជាតិ (IU)</label>
+          <label class="opt"><input type="radio" name="studentUni" value="UP"> សាកលវិទ្យាល័យពុទ្ធិសាស្រ្ត (UP)</label>
+          <label class="opt"><input type="radio" name="studentUni" value="NU"> សាកលវិទ្យាល័យន័រតុន (NU)</label>
+          <label class="opt"><input type="radio" name="studentUni" value="other"> ផ្សេងៗ / Other</label>
         </div>
-        <div class="errmsg">សូមជ្រើសរើស / Please choose</div>
-      </div>
-      <div class="field" data-f="role">
-        <label class="q" for="role">តួនាទី <span class="en">/ Role</span> <span class="req">*</span></label>
-        <input type="text" id="role" name="role" placeholder="e.g. Urologist, Head of department">
-        <div class="errmsg">ចាំបាច់ / Required</div>
-      </div>
+      <div class="errmsg">សូមជ្រើសរើស / Please choose</div>
+    </div>
+    <div class="field hidden" data-f="studentUniOther" id="studentUniOtherWrap">
+      <label class="q" for="studentUniOther">សូមបញ្ជាក់ឈ្មោះគ្រឹះស្ថាន <span class="en">/ Please specify</span></label>
+      <input type="text" id="studentUniOther" name="studentUniOther">
+      <div class="errmsg">ចាំបាច់ / Required</div>
+    </div>
+    <div class="field" data-f="studentYear">
+      <label class="q">8. ឆ្នាំសិក្សា <span class="en">/ Year of study</span></label>
+      <div class="opts cols4">
+          <label class="opt"><input type="radio" name="studentYear" value="5"> ឆ្នាំទី ៥ <small>Year 5</small></label>
+          <label class="opt"><input type="radio" name="studentYear" value="6"> ឆ្នាំទី ៦ <small>Year 6</small></label>
+          <label class="opt"><input type="radio" name="studentYear" value="7"> ឆ្នាំទី ៧ <small>Year 7</small></label>
+          <label class="opt"><input type="radio" name="studentYear" value="8"> ឆ្នាំទី ៨ <small>Year 8</small></label>
+        </div>
+      <div class="errmsg">សូមជ្រើសរើស / Please choose</div>
     </div>
 
-    <!-- Student / Resident -->
-    <div id="secStudy" class="sub hidden">
-      <div class="field" data-f="university">
-        <label class="q">សាកលវិទ្យាល័យ ឬ គ្រឹះស្ថានសិក្សា <span class="en">/ University or institute</span> <span class="req">*</span></label>
-        <div class="opts" id="uniOpts"></div>
-        <div class="errmsg">សូមជ្រើសរើស / Please choose</div>
-      </div>
-      <div class="field hidden" data-f="universityOther" id="uniOtherWrap">
-        <label class="q" for="universityOther">សូមបញ្ជាក់ឈ្មោះគ្រឹះស្ថាន <span class="en">/ Please specify</span> <span class="req">*</span></label>
-        <input type="text" id="universityOther" name="universityOther">
-        <div class="errmsg">ចាំបាច់ / Required</div>
-      </div>
-      <div class="field hidden" data-f="specialty" id="specWrap">
-        <label class="q" for="specialty">ជំនាញបច្ចេកទេស <span class="en">/ Specialty</span> <span class="req">*</span></label>
-        <input type="text" id="specialty" name="specialty" placeholder="e.g. Urology, General surgery">
-        <div class="errmsg">ចាំបាច់ / Required</div>
-      </div>
-      <div class="field" data-f="year">
-        <label class="q">ឆ្នាំសិក្សា <span class="en">/ Year of study</span> <span class="req">*</span></label>
-        <div class="opts cols4" id="yearOpts"></div>
-        <div class="errmsg">សូមជ្រើសរើស / Please choose</div>
-      </div>
+    <div class="divider"></div>
+    <p class="group-note">សម្រាប់ និស្សិតឯកទេស · <span>For specialist residents (questions 9–10)</span></p>
+    <div class="field" data-f="residentUni">
+      <label class="q">9. និស្សិតឯកទេស សាកលវិទ្យាល័យ ឬ គ្រឹះស្ថានសិក្សា <span class="en">/ Specialist resident: university or institute</span></label>
+      <div class="opts">
+          <label class="opt"><input type="radio" name="residentUni" value="UHS"> សាកលវិទ្យាល័យវិទ្យាសាស្ត្រសុខាភិបាល (UHS)</label>
+          <label class="opt"><input type="radio" name="residentUni" value="IU"> សាកលវិទ្យាល័យអន្តរជាតិ (IU)</label>
+          <label class="opt"><input type="radio" name="residentUni" value="other"> ផ្សេងៗ / Other</label>
+        </div>
+      <div class="errmsg">សូមជ្រើសរើស / Please choose</div>
     </div>
+    <div class="field hidden" data-f="residentUniOther" id="residentUniOtherWrap">
+      <label class="q" for="residentUniOther">សូមបញ្ជាក់ឈ្មោះគ្រឹះស្ថាន <span class="en">/ Please specify</span></label>
+      <input type="text" id="residentUniOther" name="residentUniOther">
+      <div class="errmsg">ចាំបាច់ / Required</div>
+    </div>
+    <div class="field" data-f="specialty">
+      <label class="q" for="specialty">10. ជំនាញបច្ចេកទេស <span class="en">/ Specialty</span></label>
+      <input type="text" id="specialty" name="specialty" placeholder="e.g. Urology, General surgery">
+      <div class="errmsg">ចាំបាច់ / Required</div>
+    </div>
+    <div class="field" data-f="residentYear">
+      <label class="q">ឆ្នាំសិក្សា <span class="en">/ Year of study</span></label>
+      <div class="opts cols4">
+          <label class="opt"><input type="radio" name="residentYear" value="1"> ឆ្នាំទី ១ <small>Year 1</small></label>
+          <label class="opt"><input type="radio" name="residentYear" value="2"> ឆ្នាំទី ២ <small>Year 2</small></label>
+          <label class="opt"><input type="radio" name="residentYear" value="3"> ឆ្នាំទី ៣ <small>Year 3</small></label>
+          <label class="opt"><input type="radio" name="residentYear" value="4"> ឆ្នាំទី ៤ <small>Year 4</small></label>
+        </div>
+      <div class="errmsg">សូមជ្រើសរើស / Please choose</div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="alert info">☎️ សូមរង់ចាំការខលទាក់ទងពីក្រុមការងាររបស់មន្ទីរពេទ្យ<br><span style="font-size:14px">Please wait for a call from the hospital team.</span></div>
+    <p class="note">សម្រាប់ព័ត៌មានលម្អិតសូមតាមដាននៅលើ Page Facebook ផ្លូវការរបស់មន្ទីរពេទ្យ៖
+      <a href="<?= cfg.FACEBOOK_URL ?>">Facebook: Luang Mè Hospital</a><br>
+      សម្រាប់ព័ត៌មានបន្ថែម៖ ទូរស័ព្ទ <?= cfg.CONTACT_PHONE ?> · អ៊ីមែល <?= cfg.CONTACT_EMAIL ?></p>
 
     <div id="formErr" class="alert err hidden"></div>
     <button type="submit" id="submitBtn" class="block" style="margin-top:20px">ចុះឈ្មោះ / Register</button>
@@ -176,25 +225,6 @@
 
 <script>
   var APP_URL = <?= appUrl ?>;
-  var UNIS = {
-    student: [
-      ['UHS', 'សាកលវិទ្យាល័យវិទ្យាសាស្ត្រសុខាភិបាល (UHS)'],
-      ['HSI RCAF', 'វិទ្យាស្ថានវិទ្យាសាស្ត្រសុខាភិបាលកងយោធពលខេមរភូមិន្ទ (HSI RCAF)'],
-      ['IU', 'សាកលវិទ្យាល័យអន្តរជាតិ (IU)'],
-      ['UP', 'សាកលវិទ្យាល័យពុទ្ធិសាស្រ្ត (UP)'],
-      ['NU', 'សាកលវិទ្យាល័យន័រតុន (NU)'],
-      ['other', 'ផ្សេងៗ / Other']
-    ],
-    resident: [
-      ['UHS', 'សាកលវិទ្យាល័យវិទ្យាសាស្ត្រសុខាភិបាល (UHS)'],
-      ['IU', 'សាកលវិទ្យាល័យអន្តរជាតិ (IU)'],
-      ['other', 'ផ្សេងៗ / Other']
-    ]
-  };
-  var YEARS = { student: ['5', '6', '7', '8'], resident: ['1', '2', '3', '4'] };
-  var KH_DIGITS = '០១២៣៤៥៦៧៨៩';
-  function khNum(s) { return String(s).replace(/\d/g, function (d) { return KH_DIGITS[d]; }); }
-
   var form = document.getElementById('f');
   function val(name) {
     var el = form.elements[name];
@@ -202,37 +232,19 @@
     if (el instanceof RadioNodeList) return el.value || '';
     return (el.value || '').trim();
   }
-  function radioGroup(container, name, items) {
-    container.innerHTML = '';
-    items.forEach(function (it) {
-      var lab = document.createElement('label'); lab.className = 'opt';
-      var inp = document.createElement('input'); inp.type = 'radio'; inp.name = name; inp.value = it[0];
-      lab.appendChild(inp); lab.appendChild(document.createTextNode(' ' + it[1]));
-      container.appendChild(lab);
+  var POS_GROUP = { doctor: 'work', other: 'work', student: 'student', resident: 'resident' };
+  function highlight() {
+    var g = POS_GROUP[val('position')] || '';
+    form.querySelectorAll('.group-note').forEach(function (n, i) {
+      var key = ['work', 'student', 'resident'][i];
+      n.classList.toggle('active', key === g);
     });
   }
-
-  function onPosition() {
-    var p = val('position');
-    var study = p === 'student' || p === 'resident';
-    var work = p === 'doctor' || p === 'other';
-    document.getElementById('secStudy').classList.toggle('hidden', !study);
-    document.getElementById('secWork').classList.toggle('hidden', !work);
-    document.querySelector('.show-other').classList.toggle('hidden', p !== 'other');
-    document.getElementById('specWrap').classList.toggle('hidden', p !== 'resident');
-    if (study) {
-      radioGroup(document.getElementById('uniOpts'), 'university', UNIS[p]);
-      radioGroup(document.getElementById('yearOpts'), 'year',
-        YEARS[p].map(function (y) { return [y, 'ឆ្នាំទី ' + khNum(y) + ' (Year ' + y + ')']; }));
-      document.getElementById('uniOtherWrap').classList.add('hidden');
-    }
-  }
-
   if (form) {
     form.addEventListener('change', function (e) {
-      if (e.target.name === 'position') onPosition();
-      if (e.target.name === 'university')
-        document.getElementById('uniOtherWrap').classList.toggle('hidden', e.target.value !== 'other');
+      if (e.target.name === 'position') highlight();
+      if (e.target.name === 'studentUni') document.getElementById('studentUniOtherWrap').classList.toggle('hidden', e.target.value !== 'other');
+      if (e.target.name === 'residentUni') document.getElementById('residentUniOtherWrap').classList.toggle('hidden', e.target.value !== 'other');
       clearErr(e.target.closest('.field'));
     });
     form.addEventListener('input', function (e) { clearErr(e.target.closest('.field')); });
@@ -248,11 +260,33 @@
     if (inp) inp.classList.add('invalid'); else field.classList.add('invalid-group');
   }
 
+  var RAW = ['email', 'nameKh', 'nameLatin', 'gender', 'dob', 'phone', 'position', 'positionOther', 'workplace', 'sector', 'role',
+    'studentUni', 'studentUniOther', 'studentYear', 'residentUni', 'residentUniOther', 'specialty', 'residentYear', 'website'];
   function collect() {
-    var names = ['email', 'nameKh', 'nameLatin', 'gender', 'dob', 'phone', 'position', 'university',
-      'universityOther', 'year', 'specialty', 'workplace', 'sector', 'role', 'positionOther', 'website'];
-    var d = {}; names.forEach(function (n) { d[n] = val(n); });
+    var r = {}; RAW.forEach(function (n) { r[n] = val(n); });
+    // What the server expects: one university/year, picked by position.
+    var d = { email: r.email, nameKh: r.nameKh, nameLatin: r.nameLatin, gender: r.gender, dob: r.dob, phone: r.phone,
+      position: r.position, website: r.website, positionOther: '', workplace: '', sector: '', role: '',
+      university: '', universityOther: '', year: '', specialty: '' };
+    if (r.position === 'doctor' || r.position === 'other') {
+      d.workplace = r.workplace; d.sector = r.sector; d.role = r.role;
+      if (r.position === 'other') d.positionOther = r.positionOther;
+    } else if (r.position === 'student') {
+      d.university = r.studentUni; d.universityOther = r.studentUniOther; d.year = r.studentYear;
+    } else if (r.position === 'resident') {
+      d.university = r.residentUni; d.universityOther = r.residentUniOther; d.year = r.residentYear; d.specialty = r.specialty;
+    }
     return d;
+  }
+  // Map the server's field names back to the visible question for the chosen position.
+  function fieldFor(name) {
+    var p = val('position');
+    var map = {
+      university: p === 'resident' ? 'residentUni' : 'studentUni',
+      universityOther: p === 'resident' ? 'residentUniOther' : 'studentUniOther',
+      year: p === 'resident' ? 'residentYear' : 'studentYear'
+    };
+    return map[name] || name;
   }
 
   function validate(d) {
@@ -270,7 +304,7 @@
       ['workplace', 'sector', 'role'].forEach(function (k) { if (!d[k]) errs.push(k); });
       if (d.position === 'other' && !d.positionOther) errs.push('positionOther');
     }
-    return errs;
+    return errs.map(fieldFor);
   }
 
   function submit(e) {
@@ -285,7 +319,7 @@
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'ចុះឈ្មោះ / Register';
-        if (!res.ok) { res.fields.forEach(markErr); showFirstErr(); return; }
+        if (!res.ok) { res.fields.map(fieldFor).forEach(markErr); showFirstErr(); return; }
         showDone(res);
       })
       .withFailureHandler(function (err) {
