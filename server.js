@@ -167,14 +167,20 @@ const baseUrl = req => PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
 const checkinUrl = (base, id) => `${base}/?page=checkin&id=${encodeURIComponent(id)}`;
 const ticketUrl = (base, id) => `${base}/?page=ticket&id=${encodeURIComponent(id)}`;
 
+const LOGO_ATTACHMENT = { filename: 'luangme-logo.png', path: path.join(__dirname, 'public', 'logo-email.png'), cid: 'logo' };
 function emailShell(titleKh, titleEn, inner) {
   return `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#F4F7FB">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F7FB;padding:24px 12px">
   <tr><td align="center">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;background:#ffffff;border:1px solid #E1E8F2;border-radius:14px;overflow:hidden;font-family:Arial,'Kantumruy Pro',sans-serif;color:#0F2340;line-height:1.6">
-      <tr><td style="background:#0B4A9E;background-image:linear-gradient(135deg,#0A3F88,#1667D0);padding:22px 26px;color:#ffffff">
-        <div style="font-size:13px;opacity:.85;letter-spacing:.4px">មន្ទីរពេទ្យ ហ្លួង ម៉ែ · LUANG MÈ HOSPITAL</div>
-        <div style="font-size:21px;font-weight:bold;margin-top:6px">${titleKh}</div>
+      <tr><td style="padding:14px 26px;border-bottom:1px solid #E1E8F2">
+        <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+          <td style="padding-right:12px"><img src="cid:logo" width="50" height="80" alt="Luang Mè Hospital" style="display:block"></td>
+          <td style="font-size:15px;line-height:1.4"><b style="color:#0B4A9E">មន្ទីរពេទ្យ ហ្លួង ម៉ែ</b><br><span style="color:#5A6B82;font-size:13px">Luang Mè Hospital</span></td>
+        </tr></table>
+      </td></tr>
+      <tr><td style="background:#0B4A9E;background-image:linear-gradient(135deg,#0A3F88,#1667D0);padding:20px 26px;color:#ffffff">
+        <div style="font-size:21px;font-weight:bold">${titleKh}</div>
         <div style="font-size:16px;opacity:.92">${titleEn}</div>
       </td></tr>
       <tr><td style="padding:24px 26px;font-size:15px">${inner}</td></tr>
@@ -209,7 +215,8 @@ async function sendPendingEmail(r, base) {
   await mailer.sendMail({
     from: { name: 'Luang Mè Hospital', address: ENV.SMTP_FROM || ENV.SMTP_USER },
     replyTo: CONFIG.CONTACT_EMAIL, to: r.email,
-    subject: `Registration received / បានទទួលការចុះឈ្មោះ – ${r.id}`, html
+    subject: `Registration received / បានទទួលការចុះឈ្មោះ – ${r.id}`, html,
+    attachments: [LOGO_ATTACHMENT]
   });
   return true;
 }
@@ -259,7 +266,7 @@ async function sendTicket(r, base) {
     to: r.email,
     subject: `Your workshop QR code / QR កូដសម្រាប់ចូលរួម – ${r.id}`,
     html,
-    attachments: [{ filename: r.id + '.png', content: qr, cid: 'qr' }]
+    attachments: [{ filename: r.id + '.png', content: qr, cid: 'qr' }, LOGO_ATTACHMENT]
   });
   db.prepare('UPDATE registrations SET email_sent=? WHERE id=?').run(now(), r.id);
   return true;
@@ -482,6 +489,7 @@ app.use((req, res, next) => {
 });
 app.use('/vendor/qrcode.js', (req, res) => res.sendFile(require.resolve('qrcode-generator/qrcode.js')));
 app.use('/vendor/html5-qrcode.min.js', (req, res) => res.sendFile(require.resolve('html5-qrcode/html5-qrcode.min.js')));
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: '7d', index: false }));
 app.get('/rpc.js', (req, res) => res.sendFile(path.join(__dirname, 'views', 'rpc.js')));
 
 app.post('/api/:fn', async (req, res) => {
