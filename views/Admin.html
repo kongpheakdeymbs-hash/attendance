@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <script src="/rpc.js"></script>
+  <meta charset="utf-8">
+  <?!= include('Styles'); ?>
+  <style> .tablewrap { overflow:auto; max-height:70vh; border:1px solid var(--line); border-radius:10px; background:#fff; } </style>
+</head>
+<body>
+<?!= include('Brand'); ?>
+<div class="wrap wide">
+  <header class="hero compact">
+    <h1>Registrations dashboard · ផ្ទាំងគ្រប់គ្រង</h1>
+  </header>
+
+  <div class="card" id="login" style="max-width:420px">
+    <label class="q" for="pin">Staff PIN</label>
+    <input type="password" id="pin" inputmode="numeric">
+    <div id="loginErr" class="alert err hidden"></div>
+    <button class="block" style="margin-top:14px" onclick="login()">Sign in</button>
+  </div>
+
+  <div id="main" class="hidden">
+    <div class="stats" id="stats"></div>
+
+    <div class="card">
+      <div class="row">
+        <input type="text" id="q" placeholder="Search name, ID, phone, email, workplace...">
+        <select id="fStatus" style="max-width:200px">
+          <option value="">All statuses</option><option value="pending">⏳ Pending</option>
+          <option value="approved">✅ Approved</option><option value="rejected">⛔ Rejected</option>
+        </select>
+        <select id="fPos" style="max-width:240px"><option value="">All positions</option></select>
+        <select id="fAtt" style="max-width:220px">
+          <option value="">All attendance</option>
+          <option value="d1">Attended Day 1</option><option value="d2">Attended Day 2</option>
+          <option value="both">Attended both days</option><option value="none">Not attended</option>
+          <option value="d1only">Day 1 only</option><option value="d2only">Day 2 only</option>
+        </select>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="success" onclick="bulk('approved')">✔ Approve selected (<span id="selN">0</span>)</button>
+        <button class="danger" onclick="bulk('rejected')">✖ Reject selected</button>
+        <button class="secondary" onclick="selectPendingShown()">☑ Select all pending shown</button>
+        <span class="note" id="bulkMsg"></span>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button onclick="downloadCsv(false)">⬇ Download all (CSV / Excel)</button>
+        <button class="secondary" onclick="downloadCsv(true)">⬇ Download filtered</button>
+        <button class="secondary" onclick="load()">↻ Refresh</button>
+        <a class="btn secondary" id="xlsLink">⬇ Server export (all columns)</a>
+        <button class="secondary" id="regBtn" onclick="toggleReg()"></button>
+      </div>
+      <p class="note" style="margin-bottom:0">Showing <b id="shown">0</b> rows. Links to share:
+        registration form <a href="<?= appUrl ?>"><?= appUrl ?></a> · staff check-in <a href="<?= appUrl ?>?page=checkin"><?= appUrl ?>?page=checkin</a></p>
+    </div>
+
+    <div class="tablewrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+  </div>
+</div>
+
+<script>
+  var D = null, PIN = '', sortCol = 0, sortDir = -1, SEL = {};
+  var STAFF = (function () { try { return localStorage.getItem('lm_staff') || 'admin'; } catch (e) { return 'admin'; } })();
+  var SHOW = ['Status', 'ID', 'Registered at', 'Name (Khmer)', 'Name (Latin)', 'Gender', 'Phone', 'Email', 'Position',
+    'University / Institute', 'Year of study', 'Specialty', 'Workplace', 'Public / Private', 'Role',
+    'Day 1 check-in', 'Day 2 check-in'];
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function store(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+  function getS(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+
+  function login(silent) {
+    var pin = silent ? getS('lm_pin') : $('pin').value.trim();
+    if (!pin) return;
+    google.script.run.withSuccessHandler(function (d) {
+      PIN = pin; store('lm_pin', pin); D = d;
+      $('login').classList.add('hidden'); $('main').classList.remove('hidden');
+      init(); render();
+    }).withFailureHandler(function (e) {
+      store('lm_pin', null);
+      if (!silent) { $('loginErr').textContent = e.message; $('loginErr').classList.remove('hidden'); }
+    }).adminData(pin);
+  }
+  function load() {
+    google.script.run.withSuccessHandler(function (d) { D = d; render(); }).withFailureHandler(function (e) { alertBox(e.message); }).adminData(PIN);
+  }
+  function alertBox(t) { $('stats').innerHTML = ''; $('stats').appendChild(el('div', 'alert err', t)); }
+
+  var idx = {};
+  function init() {
+    D.headers.forEach(function (h, i) { idx[h] = i; });
+    sortCol = idx['Registered at'];
+    $('xlsLink').href = '/api/export.csv?pin=' + encodeURIComponent(PIN);
+    var thead = $('tbl').querySelector('thead'); thead.innerHTML = '';
+    var tr = el('tr');
+    var all = el('input'); all.type = 'checkbox'; all.title = 'Select all shown';
+    all.onclick = function () { filtered().forEach(function (r) { if (all.checked) SEL[r[idx['ID']]] = 1; else delete SEL[r[idx['ID']]]; }); render(); };
+    var th0 = el('th'); th0.appendChild(all); tr.appendChild(th0);
+    SHOW.forEach(function (h) { var th = el('th', '', h); th.onclick = function () { var c = idx[h]; sortDir = sortCol === c ? -sortDir : 1; sortCol = c; render(); }; tr.appendChild(th); });
+    tr.appendChild(el('th', '', ''));
+    thead.appendChild(tr);
+    ['q', 'fStatus', 'fPos', 'fAtt'].forEach(function (id) { $(id).addEventListener('input', render); });
+  }
+
+  function filtered() {
+    var q = $('q').value.trim().toLowerCase(), pos = $('fPos').value, att = $('fAtt').value, stf = $('fStatus').value;
+    return D.rows.filter(function (r) {
+      if (stf && r[idx['Status']] !== stf) return false;
+      if (q && r.join(' ').toLowerCase().indexOf(q) < 0) return false;
+      if (pos && r[idx['Position']] !== pos) return false;
+      var a = !!r[idx['Day 1 check-in']], b = !!r[idx['Day 2 check-in']];
+      if (att === 'd1' && !a) return false; if (att === 'd2' && !b) return false;
+      if (att === 'both' && !(a && b)) return false; if (att === 'none' && (a || b)) return false;
+      if (att === 'd1only' && !(a && !b)) return false; if (att === 'd2only' && !(b && !a)) return false;
+      return true;
+    }).sort(function (x, y) { return x[sortCol] < y[sortCol] ? -sortDir : x[sortCol] > y[sortCol] ? sortDir : 0; });
+  }
+
+  function render() {
+    var rows = D.rows;
+    // stats
+    var byStatus = { pending: 0, approved: 0, rejected: 0 };
+    rows.forEach(function (r) { byStatus[r[idx['Status']]]++; });
+    var byPos = {}, d1 = 0, d2 = 0, both = 0;
+    rows.forEach(function (r) {
+      var p = r[idx['Position']]; byPos[p] = (byPos[p] || 0) + 1;
+      var a = !!r[idx['Day 1 check-in']], b = !!r[idx['Day 2 check-in']];
+      if (a) d1++; if (b) d2++; if (a && b) both++;
+    });
+    var st = $('stats'); st.innerHTML = '';
+    function stat(v, l) { var s = el('div', 'stat'); s.appendChild(el('div', 'v', v)); s.appendChild(el('div', 'l', l)); st.appendChild(s); }
+    stat(rows.length, 'Registered');
+    stat(byStatus.pending, '⏳ Waiting for approval');
+    stat(byStatus.approved, '✅ Approved');
+    stat(byStatus.rejected, '⛔ Rejected');
+    stat(d1 + ' / ' + byStatus.approved, 'Checked in Day 1 (22 Jan) / approved');
+    stat(d2 + ' / ' + byStatus.approved, 'Checked in Day 2 (23 Jan) / approved');
+    stat(both, 'Attended both days');
+    Object.keys(byPos).sort().forEach(function (p) { stat(byPos[p], p); });
+    // position filter options
+    var sel = $('fPos'), cur = sel.value;
+    while (sel.options.length > 1) sel.remove(1);
+    Object.keys(byPos).sort().forEach(function (p) { var o = el('option', '', p); o.value = p; sel.appendChild(o); });
+    sel.value = cur;
+    // registration toggle
+    $('regBtn').textContent = D.regOpen ? '🔓 Registration OPEN – click to close' : '🔒 Registration CLOSED – click to open';
+    // table
+    var list = filtered(); $('shown').textContent = list.length;
+    var tb = $('tbl').querySelector('tbody'); tb.innerHTML = '';
+    list.forEach(function (r) {
+      var tr = el('tr'), id = r[idx['ID']], status = r[idx['Status']];
+      var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!SEL[id];
+      cb.onchange = function () { if (cb.checked) SEL[id] = 1; else delete SEL[id]; updSel(); };
+      var td0 = el('td'); td0.appendChild(cb); tr.appendChild(td0);
+      if (status === 'rejected') tr.style.opacity = '.6';
+      SHOW.forEach(function (h) {
+        var v = r[idx[h]], td = el('td');
+        if (h === 'Status') td.appendChild(el('span', 'pill ' + (v === 'approved' ? 'yes' : v),
+          v === 'approved' ? '✅ Approved' : v === 'rejected' ? '⛔ Rejected' : '⏳ Pending'));
+        else if (h.indexOf('check-') > 0) td.appendChild(el('span', 'pill ' + (v ? 'yes' : 'no'), v ? '✓ ' + v.slice(11, 16) : '—'));
+        else td.textContent = v;
+        tr.appendChild(td);
+      });
+      var td = el('td');
+      function small(label, cls, fn) { var x = el('button', cls, label); x.style.cssText = 'padding:5px 9px;font-size:12px;margin-right:4px'; x.onclick = fn; td.appendChild(x); return x; }
+      if (status !== 'approved') small('✔ Approve', 'success', function () { setStatus([id], 'approved'); }).classList.add('success');
+      if (status !== 'rejected') small('✖ Reject', 'secondary', function () { setStatus([id], 'rejected'); });
+      var b = el('button', 'secondary', 'Resend QR'); b.style.cssText = 'padding:5px 9px;font-size:12px';
+      if (!D.emailOn || status !== 'approved') b.classList.add('hidden');
+      b.onclick = function () {
+        b.disabled = true;
+        google.script.run.withSuccessHandler(function () { b.textContent = 'Sent ✓'; })
+          .withFailureHandler(function (e) { b.disabled = false; b.textContent = 'Failed'; }).resendTicket(PIN, r[idx['ID']]);
+      };
+      var del = el('button', 'secondary', 'Delete'); del.style.cssText = 'padding:5px 9px;font-size:12px;margin-left:4px;color:#c5221f';
+      del.onclick = function () {
+        if (!confirm('Delete ' + r[idx['Name (Latin)']] + ' (' + r[idx['ID']] + ')? This cannot be undone.')) return;
+        google.script.run.withSuccessHandler(load).deleteRegistration(PIN, r[idx['ID']]);
+      };
+      td.style.whiteSpace = 'nowrap'; td.appendChild(b); td.appendChild(del); tr.appendChild(td); tb.appendChild(tr);
+    });
+    updSel();
+  }
+
+  function updSel() { $('selN').textContent = Object.keys(SEL).length; }
+  function selectPendingShown() {
+    filtered().forEach(function (r) { if (r[idx['Status']] === 'pending') SEL[r[idx['ID']]] = 1; });
+    render();
+  }
+  function setStatus(ids, status) {
+    $('bulkMsg').textContent = 'Saving...';
+    google.script.run.withSuccessHandler(function (res) {
+      $('bulkMsg').textContent = (status === 'approved' ? 'Approved ' : 'Rejected ') + res.changed +
+        (res.emailsQueued ? ' – sending ' + res.emailsQueued + ' QR email(s) in the background' : '');
+      SEL = {}; load();
+    }).withFailureHandler(function (e) { $('bulkMsg').textContent = e.message; }).setStatus(PIN, ids, status, STAFF);
+  }
+  function bulk(status) {
+    var ids = Object.keys(SEL);
+    if (!ids.length) { $('bulkMsg').textContent = 'Tick some rows first.'; return; }
+    if (!confirm((status === 'approved' ? 'Approve ' : 'Reject ') + ids.length + ' registration(s)?' +
+      (status === 'approved' && D.emailOn ? ' Each will receive their QR code by email.' : ''))) return;
+    setStatus(ids, status);
+  }
+
+  function toggleReg() {
+    google.script.run.withSuccessHandler(function (open) { D.regOpen = open; render(); }).setRegOpen(PIN, !D.regOpen);
+  }
+
+  function csvCell(v) { v = String(v == null ? '' : v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  function downloadCsv(onlyFiltered) {
+    var rows = onlyFiltered ? filtered() : D.rows;
+    var lines = [D.headers.map(csvCell).join(',')].concat(rows.map(function (r) { return r.map(csvCell).join(','); }));
+    // BOM so Excel shows Khmer correctly
+    var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'workshop2027_' + (onlyFiltered ? 'filtered_' : 'all_') + D.today + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  $('pin').addEventListener('keydown', function (e) { if (e.key === 'Enter') login(); });
+  if (getS('lm_pin')) login(true);
+</script>
+</body>
+</html>

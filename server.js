@@ -1,0 +1,526 @@
+/**
+ * Luang Mè Hospital – Live Surgical Workshop 2027
+ * Registration (with admin approval) + QR check-in attendance – Node.js + SQLite.
+ *
+ * Pages:  /                         registration form (Khmer + English)
+ *         /?page=ticket&id=LM27-..  registrant's QR ticket
+ *         /?page=checkin            staff check-in (PIN)
+ *         /?page=admin              staff dashboard, CSV / Excel export (PIN)
+ */
+'use strict';
+const express = require('express');
+const Database = require('better-sqlite3');
+const QRCode = require('qrcode');
+const nodemailer = require('nodemailer');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+// ------------------------------------------------------------- settings
+const ENV = process.env;
+const PORT = Number(ENV.PORT || 3000);
+const DATA_DIR = ENV.DATA_DIR || ENV.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
+const STAFF_PIN = ENV.STAFF_PIN || '';
+if (!STAFF_PIN || STAFF_PIN.length < 4) {
+  console.error('Set STAFF_PIN (at least 4 digits) in the environment / .env file.');
+  process.exit(1);
+}
+
+const CONFIG = {
+  TIMEZONE: 'Asia/Phnom_Penh',
+  DAY1: '2027-01-22',
+  DAY2: '2027-01-23',
+  ID_PREFIX: 'LM27-',
+  EVENT_KH: 'ភាពជាក់លាក់ ជំនាញ និងបច្ចេកវិទ្យាចុងក្រោយដើម្បីអភិវឌ្ឍន៍បច្ចេកទេសការវះកាត់ជំងឺក្រួសប្រព័ន្ធផ្លូវទឹកនោមនៅកម្ពុជា',
+  EVENT_EN: 'Live Surgical Workshop: Precision, Skill, and Latest Technology: Shaping the Future of Stone Surgery in Cambodia',
+  VENUE_KH: 'មន្ទីរពេទ្យ ហ្លួង ម៉ែ (សាលសន្និបាត ជាន់ទី៤)',
+  VENUE_EN: 'Luang Mè Hospital (Conference Hall, 4th floor)',
+  CONTACT_PHONE: '085 222 565',
+  CONTACT_EMAIL: 'luangme.hospital@gmail.com',
+  FACEBOOK_URL: 'https://www.facebook.com/share/19KTob2PWk/?mibextid=wwXIfr',
+  AGENDA_URL: ENV.AGENDA_URL || ''
+};
+
+// ------------------------------------------------------------- database
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const db = new Database(path.join(DATA_DIR, 'workshop.db'));
+db.pragma('journal_mode = WAL');
+db.exec(`
+CREATE TABLE IF NOT EXISTS registrations (
+  id TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  name_kh TEXT NOT NULL,
+  name_latin TEXT NOT NULL,
+  gender TEXT NOT NULL,
+  dob TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  phone_norm TEXT NOT NULL UNIQUE,
+  position TEXT NOT NULL,
+  university TEXT DEFAULT '',
+  year TEXT DEFAULT '',
+  specialty TEXT DEFAULT '',
+  workplace TEXT DEFAULT '',
+  sector TEXT DEFAULT '',
+  role TEXT DEFAULT '',
+  position_other TEXT DEFAULT '',
+  d1_in TEXT DEFAULT '', d1_in_by TEXT DEFAULT '',
+  d2_in TEXT DEFAULT '', d2_in_by TEXT DEFAULT '',
+  email_sent TEXT DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+INSERT OR IGNORE INTO settings VALUES ('reg_open', 'true');
+`);
+// Approval columns (added safely to older databases too).
+{
+  const cols = db.prepare('PRAGMA table_info(registrations)').all().map(c => c.name);
+  if (!cols.includes('status')) db.exec("ALTER TABLE registrations ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'");
+  if (!cols.includes('decided_at')) db.exec("ALTER TABLE registrations ADD COLUMN decided_at TEXT DEFAULT ''");
+  if (!cols.includes('decided_by')) db.exec("ALTER TABLE registrations ADD COLUMN decided_by TEXT DEFAULT ''");
+}
+const STATUS_LABEL = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected' };
+
+// Column list used for the admin table and the export (label -> db column).
+const EXPORT_COLS = [
+  ['ID', 'id'], ['Status', 'status'], ['Registered at', 'created_at'], ['Email', 'email'], ['Name (Khmer)', 'name_kh'],
+  ['Name (Latin)', 'name_latin'], ['Gender', 'gender'], ['Date of birth', 'dob'], ['Phone', 'phone'],
+  ['Position', 'position'], ['University / Institute', 'university'], ['Year of study', 'year'],
+  ['Specialty', 'specialty'], ['Workplace', 'workplace'], ['Public / Private', 'sector'], ['Role', 'role'],
+  ['Position (other)', 'position_other'],
+  ['Day 1 check-in', 'd1_in'], ['Day 2 check-in', 'd2_in'],
+  ['Day 1 checked in by', 'd1_in_by'], ['Day 2 checked in by', 'd2_in_by'],
+  ['Approved/rejected at', 'decided_at'], ['Approved/rejected by', 'decided_by'],
+  ['Email sent', 'email_sent']
+];
+
+const isRegOpen = () => db.prepare("SELECT value FROM settings WHERE key='reg_open'").get().value !== 'false';
+
+// ------------------------------------------------------------- helpers
+function fmt(d, withTime) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: CONFIG.TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+  }).formatToParts(d).map(x => [x.type, x.value]));
+  const date = `${p.year}-${p.month}-${p.day}`;
+  return withTime ? `${date} ${p.hour}:${p.minute}:${p.second}` : date;
+}
+const now = () => fmt(new Date(), true);
+const today = () => fmt(new Date(), false);
+const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
+const normPhone = p => String(p || '').replace(/\D/g, '').replace(/^855/, '0');
+const normEmail = e => String(e || '').trim().toLowerCase();
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function newId() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (;;) {
+    let s = '';
+    const bytes = crypto.randomBytes(6);
+    for (let i = 0; i < 6; i++) s += chars[bytes[i] % chars.length];
+    const id = CONFIG.ID_PREFIX + s;
+    if (!db.prepare('SELECT 1 FROM registrations WHERE id=?').get(id)) return id;
+  }
+}
+function extractId(raw) {
+  const s = String(raw || '').trim().toUpperCase();
+  const m = s.match(/LM27-[A-Z0-9]{6}/);
+  return m ? m[0] : s;
+}
+const getRow = id => db.prepare('SELECT * FROM registrations WHERE id=?').get(extractId(id));
+
+function checkPin(pin) {
+  const a = Buffer.from(String(pin || '')), b = Buffer.from(STAFF_PIN);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw new UserError('Wrong PIN / លេខសម្ងាត់មិនត្រឹមត្រូវ');
+}
+class UserError extends Error {}
+
+const POSITION_LABEL = {
+  doctor: 'វេជ្ជបណ្ឌិត / Doctor',
+  resident: 'និស្សិតឯកទេស / Specialist resident',
+  student: 'និស្សិតវេជ្ជសាស្រ្ត / Medical student',
+  other: 'ផ្សេងៗ / Other'
+};
+const STUDENT_UNIS = ['UHS', 'HSI RCAF', 'IU', 'UP', 'NU', 'other'];
+const RESIDENT_UNIS = ['UHS', 'IU', 'other'];
+
+function summary(r) {
+  const detail = [r.university, r.year ? 'Year ' + r.year : '', r.specialty, r.workplace, r.role, r.position_other]
+    .filter(Boolean).join(' · ');
+  return {
+    id: r.id, nameKh: r.name_kh, nameLatin: r.name_latin, gender: r.gender, phone: r.phone, email: r.email,
+    position: r.position, detail, status: r.status,
+    day1: r.d1_in, day2: r.d2_in
+  };
+}
+
+// ------------------------------------------------------------- email (optional)
+const mailer = ENV.SMTP_USER && ENV.SMTP_PASS ? nodemailer.createTransport({
+  host: ENV.SMTP_HOST || 'smtp.gmail.com',
+  port: Number(ENV.SMTP_PORT || 465),
+  secure: Number(ENV.SMTP_PORT || 465) === 465,
+  auth: { user: ENV.SMTP_USER, pass: ENV.SMTP_PASS }
+}) : null;
+if (!mailer) console.warn('SMTP not configured: confirmation emails are OFF (QR still shows on screen).');
+
+let PUBLIC_URL = (ENV.PUBLIC_URL || '').replace(/\/+$/, '');
+const baseUrl = req => PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
+const checkinUrl = (base, id) => `${base}/?page=checkin&id=${encodeURIComponent(id)}`;
+const ticketUrl = (base, id) => `${base}/?page=ticket&id=${encodeURIComponent(id)}`;
+
+function emailShell(titleKh, titleEn, inner) {
+  return `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#F4F7FB">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F7FB;padding:24px 12px">
+  <tr><td align="center">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;background:#ffffff;border:1px solid #E1E8F2;border-radius:14px;overflow:hidden;font-family:Arial,'Kantumruy Pro',sans-serif;color:#0F2340;line-height:1.6">
+      <tr><td style="background:#0B4A9E;background-image:linear-gradient(135deg,#0A3F88,#1667D0);padding:22px 26px;color:#ffffff">
+        <div style="font-size:13px;opacity:.85;letter-spacing:.4px">មន្ទីរពេទ្យ ហ្លួង ម៉ែ · LUANG MÈ HOSPITAL</div>
+        <div style="font-size:21px;font-weight:bold;margin-top:6px">${titleKh}</div>
+        <div style="font-size:16px;opacity:.92">${titleEn}</div>
+      </td></tr>
+      <tr><td style="padding:24px 26px;font-size:15px">${inner}</td></tr>
+      <tr><td style="background:#EEF4FC;padding:16px 26px;font-size:13px;color:#5A6B82;border-top:1px solid #E1E8F2">
+        ☎ ${CONFIG.CONTACT_PHONE} &nbsp;·&nbsp; ✉ ${CONFIG.CONTACT_EMAIL} &nbsp;·&nbsp;
+        <a href="${CONFIG.FACEBOOK_URL}" style="color:#0B4A9E;text-decoration:none">Facebook: Luang Mè Hospital</a>
+      </td></tr>
+    </table>
+  </td></tr></table></body></html>`;
+}
+const eventBlock = () => `
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EEF4FC;border:1px solid #D9E7F8;border-radius:10px;margin:14px 0">
+    <tr><td style="padding:14px 16px;font-size:14px">
+      <b style="color:#0B4A9E">${esc(CONFIG.EVENT_KH)}</b><br><i style="color:#5A6B82">${esc(CONFIG.EVENT_EN)}</i><br><br>
+      📅 <b>២២-២៣ មករា ២០២៧ / 22–23 January 2027</b>, 8:00–15:30<br>
+      📍 ${esc(CONFIG.VENUE_KH)} / ${esc(CONFIG.VENUE_EN)}
+    </td></tr>
+  </table>`;
+const btn = (href, label) => `<a href="${href}" style="display:inline-block;background:#0B4A9E;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px">${label}</a>`;
+
+async function sendPendingEmail(r, base) {
+  if (!mailer) return false;
+  const html = emailShell('បានទទួលការចុះឈ្មោះ', 'Registration received', `
+    <p>ជម្រាបសួរ / Dear <b>${esc(r.name_kh)} (${esc(r.name_latin)})</b>,</p>
+    <p>យើងបានទទួលការចុះឈ្មោះរបស់លោកអ្នក ហើយកំពុងពិនិត្យ។ នៅពេលត្រូវបានអនុម័ត លោកអ្នកនឹងទទួលបាន QR កូដតាមអ៊ីមែល ដើម្បីចុះវត្តមាន។<br>
+       <span style="color:#5A6B82">We have received your registration and it is being reviewed. Once approved, you will receive your QR code by email for check-in.</span></p>
+    ${eventBlock()}
+    <p style="margin:0 0 4px;color:#5A6B82;font-size:13px">លេខចុះឈ្មោះ / Registration number</p>
+    <p style="margin:0 0 16px;font-size:22px;font-weight:bold;letter-spacing:2px;color:#0B4A9E">${r.id}</p>
+    <p>${btn(ticketUrl(base, r.id), 'ពិនិត្យស្ថានភាព / Check my status')}</p>
+    <p style="color:#5A6B82;font-size:14px">☎️ សូមរង់ចាំការខលទាក់ទងពីក្រុមការងាររបស់មន្ទីរពេទ្យ / Please wait for a call from the hospital team.</p>`);
+  await mailer.sendMail({
+    from: { name: 'Luang Mè Hospital', address: ENV.SMTP_FROM || ENV.SMTP_USER },
+    replyTo: CONFIG.CONTACT_EMAIL, to: r.email,
+    subject: `Registration received / បានទទួលការចុះឈ្មោះ – ${r.id}`, html
+  });
+  return true;
+}
+
+// Approval emails go out one at a time in the background so bulk approval returns at once.
+const mailQueue = [];
+let mailBusy = false;
+function queueTicket(id, base) {
+  mailQueue.push({ id, base });
+  if (!mailBusy) drainMail();
+}
+async function drainMail() {
+  mailBusy = true;
+  while (mailQueue.length) {
+    const { id, base } = mailQueue.shift();
+    const r = getRow(id);
+    if (!r || r.status !== 'approved') continue;
+    try { await sendTicket(r, base); } catch (e) {
+      console.error('mail', id, e.message);
+      db.prepare("UPDATE registrations SET email_sent='FAILED' WHERE id=?").run(id);
+    }
+    await new Promise(res => setTimeout(res, 1500)); // stay well under Gmail limits
+  }
+  mailBusy = false;
+}
+
+async function sendTicket(r, base) {
+  if (!mailer || r.status !== 'approved') return false;
+  const qr = await QRCode.toBuffer(checkinUrl(base, r.id), { width: 400, margin: 2 });
+  const agenda = CONFIG.AGENDA_URL ? `<p>Agenda: <a href="${esc(CONFIG.AGENDA_URL)}">${esc(CONFIG.AGENDA_URL)}</a></p>` : '';
+  const html = emailShell('ការចុះឈ្មោះត្រូវបានអនុម័ត ✓', 'Registration approved', `
+    <p>ជម្រាបសួរ / Dear <b>${esc(r.name_kh)} (${esc(r.name_latin)})</b>,</p>
+    <p>ការចុះឈ្មោះរបស់លោកអ្នកត្រូវបានអនុម័ត។ សូមបង្ហាញ QR កូដខាងក្រោមនៅតុចុះឈ្មោះ ពេលមកដល់ ទាំងថ្ងៃទី២២ និងថ្ងៃទី២៣។<br>
+       <span style="color:#5A6B82">Your registration is approved. Please show the QR code below at the registration desk when you arrive, on <b>both days</b>.</span></p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:10px 0 4px">
+      <div style="display:inline-block;border:1px solid #E1E8F2;border-radius:12px;padding:12px;background:#fff">
+        <img src="cid:qr" width="220" height="220" alt="QR ${r.id}" style="display:block">
+      </div>
+      <div style="font-size:22px;font-weight:bold;letter-spacing:3px;color:#0B4A9E;margin-top:8px">${r.id}</div>
+    </td></tr></table>
+    ${eventBlock()}
+    <p style="text-align:center">${btn(ticketUrl(base, r.id), 'បើកសំបុត្រ / Open my pass')}</p>${agenda}
+    <p style="color:#5A6B82;font-size:14px">☎️ ក្រុមការងារនឹងទាក់ទងលោកអ្នក ១សប្ដាហ៍មុនកម្មវិធី។ / Our team will contact you one week before the event.</p>`);
+  await mailer.sendMail({
+    from: { name: 'Luang Mè Hospital', address: ENV.SMTP_FROM || ENV.SMTP_USER },
+    replyTo: CONFIG.CONTACT_EMAIL,
+    to: r.email,
+    subject: `Your workshop QR code / QR កូដសម្រាប់ចូលរួម – ${r.id}`,
+    html,
+    attachments: [{ filename: r.id + '.png', content: qr, cid: 'qr' }]
+  });
+  db.prepare('UPDATE registrations SET email_sent=? WHERE id=?').run(now(), r.id);
+  return true;
+}
+
+// ------------------------------------------------------------- API functions
+// Each takes (args, req). Args come from the page as an array.
+const API = {};
+
+// Simple per-IP limit on registrations (60 per 10 minutes, generous for shared Wi-Fi).
+const hits = new Map();
+function rateLimit(ip) {
+  const t = Date.now(), list = (hits.get(ip) || []).filter(x => t - x < 600000);
+  if (list.length >= 60) throw new UserError('Too many requests, please wait a few minutes.');
+  list.push(t); hits.set(ip, list);
+}
+
+API.register = async ([form], req) => {
+  form = form || {};
+  if (!isRegOpen()) throw new UserError('Registration is closed / ការចុះឈ្មោះត្រូវបានបិទ');
+  if (form.website) throw new UserError('Rejected');
+  rateLimit(req.ip);
+
+  const f = {
+    email: normEmail(form.email).slice(0, 150), nameKh: clean(form.nameKh, 120),
+    nameLatin: clean(form.nameLatin, 120).toUpperCase(), gender: clean(form.gender, 2),
+    dob: clean(form.dob, 10), phone: clean(form.phone, 30), position: clean(form.position, 20)
+  };
+  const errs = [];
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) errs.push('email');
+  if (!f.nameKh) errs.push('nameKh');
+  if (!f.nameLatin) errs.push('nameLatin');
+  if (!['M', 'F'].includes(f.gender)) errs.push('gender');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.dob)) errs.push('dob');
+  if (normPhone(f.phone).length < 8) errs.push('phone');
+  if (!POSITION_LABEL[f.position]) errs.push('position');
+
+  const x = { university: '', year: '', specialty: '', workplace: '', sector: '', role: '', position_other: '' };
+  if (f.position === 'student' || f.position === 'resident') {
+    const list = f.position === 'student' ? STUDENT_UNIS : RESIDENT_UNIS;
+    const u = clean(form.university, 20);
+    if (!list.includes(u)) errs.push('university');
+    x.university = u === 'other' ? clean(form.universityOther, 150) : u;
+    if (u === 'other' && !x.university) errs.push('universityOther');
+    x.year = clean(form.year, 2);
+    if (!(f.position === 'student' ? ['5', '6', '7', '8'] : ['1', '2', '3', '4']).includes(x.year)) errs.push('year');
+    if (f.position === 'resident') {
+      x.specialty = clean(form.specialty, 150);
+      if (!x.specialty) errs.push('specialty');
+    }
+  } else if (f.position === 'doctor' || f.position === 'other') {
+    x.workplace = clean(form.workplace, 150);
+    const s = clean(form.sector, 10);
+    x.role = clean(form.role, 150);
+    if (!x.workplace) errs.push('workplace');
+    if (!['Public', 'Private'].includes(s)) errs.push('sector');
+    x.sector = s === 'Public' ? 'Public / រដ្ឋ' : s === 'Private' ? 'Private / ឯកជន' : '';
+    if (!x.role) errs.push('role');
+    if (f.position === 'other') {
+      x.position_other = clean(form.positionOther, 150);
+      if (!x.position_other) errs.push('positionOther');
+    }
+  }
+  if (errs.length) return { ok: false, fields: errs };
+
+  const base = baseUrl(req);
+  const phoneN = normPhone(f.phone);
+  const existing = db.prepare('SELECT * FROM registrations WHERE email=? OR phone_norm=?').get(f.email, phoneN);
+  if (existing) {
+    if (existing.status === 'approved') sendTicket(existing, base).catch(e => console.error('mail', e.message));
+    return { ok: true, duplicate: true, status: existing.status, emailOn: !!mailer };
+  }
+  const id = newId();
+  db.prepare(`INSERT INTO registrations
+    (id, created_at, email, name_kh, name_latin, gender, dob, phone, phone_norm, position,
+     university, year, specialty, workplace, sector, role, position_other)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    id, now(), f.email, f.nameKh, f.nameLatin, f.gender === 'M' ? 'Male / ប្រុស' : 'Female / ស្រី', f.dob, f.phone, phoneN,
+    POSITION_LABEL[f.position], x.university, x.year, x.specialty, x.workplace, x.sector, x.role, x.position_other);
+
+  let emailSent = false;
+  try { emailSent = await sendPendingEmail(getRow(id), base); } catch (e) { console.error('mail', e.message); }
+  return { ok: true, id, status: 'pending', emailSent };
+};
+
+API.getTicket = ([id]) => {
+  const r = getRow(id);
+  return r ? { id: r.id, nameKh: r.name_kh, nameLatin: r.name_latin, position: r.position, status: r.status } : null;
+};
+
+API.staffLogin = ([pin]) => {
+  checkPin(pin);
+  const t = today();
+  return { ok: true, today: t, suggestedDay: t === CONFIG.DAY2 ? 2 : 1, eventDays: [CONFIG.DAY1, CONFIG.DAY2] };
+};
+
+API.lookup = ([pin, id]) => { checkPin(pin); const r = getRow(id); return r ? summary(r) : null; };
+
+API.checkIn = ([pin, id, day, staff]) => {
+  checkPin(pin);
+  const d = Number(day) === 2 ? 2 : 1;
+  const col = `d${d}_in`;
+  const r = getRow(id);
+  if (!r) return { ok: false, reason: 'notfound' };
+  if (r.status !== 'approved') return { ok: false, reason: r.status, person: summary(r) };
+  if (r[col]) return { ok: true, already: true, at: r[col], person: summary(r) };
+  const at = now();
+  db.prepare(`UPDATE registrations SET ${col}=?, ${col}_by=? WHERE id=?`).run(at, clean(staff, 60) || 'staff', r.id);
+  const updated = getRow(r.id);
+  return { ok: true, already: false, at, person: summary(updated) };
+};
+
+API.undoCheckIn = ([pin, id, day]) => {
+  checkPin(pin);
+  const d = Number(day) === 2 ? 2 : 1;
+  const col = `d${d}_in`;
+  return db.prepare(`UPDATE registrations SET ${col}='', ${col}_by='' WHERE id=?`).run(extractId(id)).changes > 0;
+};
+
+API.search = ([pin, q]) => {
+  checkPin(pin);
+  q = String(q || '').trim();
+  if (q.length < 2) return [];
+  const like = '%' + q.replace(/[%_]/g, '') + '%';
+  const qPhone = normPhone(q);
+  const rows = db.prepare(`SELECT * FROM registrations
+    WHERE id LIKE ? OR name_kh LIKE ? OR name_latin LIKE ? OR email LIKE ? ${qPhone.length >= 4 ? 'OR phone_norm LIKE ?' : ''}
+    ORDER BY name_latin LIMIT 30`)
+    .all(...[like, like, like, like].concat(qPhone.length >= 4 ? ['%' + qPhone + '%'] : []));
+  return rows.map(summary);
+};
+
+API.counts = ([pin]) => {
+  checkPin(pin);
+  return db.prepare(`SELECT COUNT(*) total,
+    SUM(d1_in<>'') day1, SUM(d2_in<>'') day2, SUM(d1_in<>'' AND d2_in<>'') both,
+    SUM(status='approved') approved, SUM(status='pending') pending FROM registrations`).get();
+};
+
+API.adminData = ([pin]) => {
+  checkPin(pin);
+  const rows = db.prepare('SELECT * FROM registrations ORDER BY created_at DESC').all();
+  return {
+    headers: EXPORT_COLS.map(c => c[0]),
+    rows: rows.map(r => EXPORT_COLS.map(c => r[c[1]] ?? '')),
+    regOpen: isRegOpen(),
+    emailOn: !!mailer,
+    today: today()
+  };
+};
+
+API.setRegOpen = ([pin, open]) => {
+  checkPin(pin);
+  db.prepare("UPDATE settings SET value=? WHERE key='reg_open'").run(open ? 'true' : 'false');
+  return !!open;
+};
+
+API.resendTicket = async ([pin, id], req) => {
+  checkPin(pin);
+  const r = getRow(id);
+  if (!r) throw new UserError('Not found');
+  if (!mailer) throw new UserError('Email is not configured');
+  if (r.status !== 'approved') throw new UserError('Approve this person first');
+  return sendTicket(r, baseUrl(req));
+};
+
+/** status: 'approved' | 'rejected' | 'pending'. ids: one ID or a list. Approval emails the QR. */
+API.setStatus = ([pin, ids, status, staff], req) => {
+  checkPin(pin);
+  if (!STATUS_LABEL[status]) throw new UserError('Bad status');
+  ids = (Array.isArray(ids) ? ids : [ids]).map(extractId).slice(0, 1000);
+  const base = baseUrl(req);
+  const upd = db.prepare('UPDATE registrations SET status=?, decided_at=?, decided_by=? WHERE id=? AND status<>?');
+  const at = now(), by = clean(staff, 60) || 'admin';
+  const changed = [];
+  db.transaction(() => { for (const id of ids) if (upd.run(status, at, by, id, status).changes) changed.push(id); })();
+  if (status === 'approved') changed.forEach(id => queueTicket(id, base));
+  return { changed: changed.length, emailsQueued: status === 'approved' && mailer ? changed.length : 0 };
+};
+
+API.deleteRegistration = ([pin, id]) => {
+  checkPin(pin);
+  return db.prepare('DELETE FROM registrations WHERE id=?').run(extractId(id)).changes > 0;
+};
+
+// ------------------------------------------------------------- tiny template engine
+// Supports <?= expr ?> (escaped; JSON inside <script>), <?!= expr ?> (raw) and <? code ?>.
+const tplCache = {};
+function compile(name) {
+  if (tplCache[name] && ENV.NODE_ENV === 'production') return tplCache[name];
+  let src = fs.readFileSync(path.join(__dirname, 'views', name + '.html'), 'utf8');
+  let code = 'let __o="";', i = 0, m;
+  const re = /<\?(=|!=)?([\s\S]*?)\?>/g;
+  while ((m = re.exec(src))) {
+    code += '__o+=' + JSON.stringify(src.slice(i, m.index)) + ';';
+    const expr = m[2].trim().replace(/;+$/, '');
+    const before = src.slice(0, m.index);
+    const inScript = before.lastIndexOf('<script') > before.lastIndexOf('</script');
+    if (m[1] === '=') code += inScript ? `__o+=JSON.stringify(${expr}).replace(/</g,"\\\\u003c");` : `__o+=__esc(${expr});`;
+    else if (m[1] === '!=') code += `__o+=(${expr});`;
+    else code += m[2];
+    i = re.lastIndex;
+  }
+  code += '__o+=' + JSON.stringify(src.slice(i)) + ';return __o;';
+  const fn = new Function('appUrl', 'cfg', 'params', 'regOpen', 'include', '__esc', code);
+  tplCache[name] = fn;
+  return fn;
+}
+const include = n => fs.readFileSync(path.join(__dirname, 'views', n + '.html'), 'utf8');
+
+// ------------------------------------------------------------- web server
+const app = express();
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(express.json({ limit: '50kb' }));
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('Referrer-Policy', 'no-referrer');
+  next();
+});
+app.use('/vendor/qrcode.js', (req, res) => res.sendFile(require.resolve('qrcode-generator/qrcode.js')));
+app.use('/vendor/html5-qrcode.min.js', (req, res) => res.sendFile(require.resolve('html5-qrcode/html5-qrcode.min.js')));
+app.get('/rpc.js', (req, res) => res.sendFile(path.join(__dirname, 'views', 'rpc.js')));
+
+app.post('/api/:fn', async (req, res) => {
+  const fn = API[req.params.fn];
+  if (!fn || !Object.prototype.hasOwnProperty.call(API, req.params.fn)) return res.status(404).json({ error: 'Unknown' });
+  try {
+    const args = Array.isArray(req.body.args) ? req.body.args : [];
+    res.json({ result: (await fn(args, req)) ?? null });
+  } catch (e) {
+    if (!(e instanceof UserError)) console.error(e);
+    res.status(e instanceof UserError ? 400 : 500).json({ error: e instanceof UserError ? e.message : 'Server error' });
+  }
+});
+
+app.get('/api/export.csv', (req, res) => {
+  try { checkPin(req.query.pin || req.get('x-pin')); } catch (e) { return res.status(403).send(e.message); }
+  const cell = v => { v = String(v ?? ''); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const rows = db.prepare('SELECT * FROM registrations ORDER BY created_at').all();
+  const lines = [EXPORT_COLS.map(c => cell(c[0])).join(',')]
+    .concat(rows.map(r => EXPORT_COLS.map(c => cell(r[c[1]])).join(',')));
+  res.set('Content-Type', 'text/csv; charset=utf-8');
+  res.set('Content-Disposition', `attachment; filename="workshop2027_${today()}.csv"`);
+  res.send('﻿' + lines.join('\r\n'));
+});
+
+app.get('/', (req, res) => {
+  const pages = { register: 'Register', ticket: 'Ticket', checkin: 'Checkin', admin: 'Admin' };
+  const file = pages[req.query.page] || 'Register';
+  const params = {};
+  for (const [k, v] of Object.entries(req.query)) if (typeof v === 'string') params[k] = v.slice(0, 200);
+  const html = compile(file)(baseUrl(req) + '/', CONFIG, params, isRegOpen(), include, esc);
+  res.set('Cache-Control', 'no-store');
+  if (file === 'Checkin' || file === 'Admin') res.set('X-Robots-Tag', 'noindex');
+  res.type('html').send(html);
+});
+
+app.get('/healthz', (req, res) => res.send('ok'));
+
+if (require.main === module) {
+  app.listen(PORT, () => console.log(`Workshop registration running on http://localhost:${PORT}`));
+}
+module.exports = { app, db };

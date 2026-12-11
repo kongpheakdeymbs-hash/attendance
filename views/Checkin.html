@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <script src="/rpc.js"></script>
+  <meta charset="utf-8">
+  <?!= include('Styles'); ?>
+  <style>
+    .result { text-align:center; padding:22px 16px; border-radius:var(--radius); margin-bottom:16px; background:#fff; box-shadow:var(--shadow); }
+    .result.ok { border:2px solid var(--ok); background:linear-gradient(180deg,var(--ok-bg),#fff 70%); }
+    .result.warn { border:2px solid #E2B44B; background:linear-gradient(180deg,var(--warn-bg),#fff 70%); }
+    .result.err { border:2px solid var(--err); background:linear-gradient(180deg,var(--err-bg),#fff 70%); }
+    .result .big { font-size:46px; line-height:1; }
+    .result .name { font-size:24px; font-weight:700; margin-top:8px; color:var(--text); font-family:'Kantumruy Pro',sans-serif; }
+    .daytabs { display:flex; gap:8px; }
+    .daytabs button { flex:1; background:#fff; color:var(--brand); border:1px solid #C9D5E5; }
+    .daytabs button:hover { background:var(--brand-50); }
+    .daytabs button.on { background:var(--brand); color:#fff; border-color:var(--brand); }
+    #reader { width:100%; max-width:420px; margin:0 auto; border-radius:12px; overflow:hidden; }
+    .hit { display:flex; justify-content:space-between; gap:10px; align-items:center; border-bottom:1px solid var(--line); padding:10px 0; }
+    #counts { font-size:14px; opacity:.92; margin-top:4px; }
+  </style>
+</head>
+<body>
+<?!= include('Brand'); ?>
+<div class="wrap" style="max-width:560px">
+  <header class="hero compact">
+    <h1 style="margin:0">ចុះវត្តមាន / Check-in</h1>
+    <div class="meta" id="counts"></div>
+  </header>
+
+  <!-- Login -->
+  <div class="card" id="login">
+    <label class="q" for="pin">លេខសម្ងាត់បុគ្គលិក <span class="en">/ Staff PIN</span></label>
+    <input type="password" id="pin" inputmode="numeric" autocomplete="off">
+    <label class="q" for="staff">ឈ្មោះបុគ្គលិក <span class="en">/ Your name (optional)</span></label>
+    <input type="text" id="staff">
+    <div id="loginErr" class="alert err hidden"></div>
+    <button class="block" style="margin-top:14px" onclick="login()">ចូល / Sign in</button>
+  </div>
+
+  <!-- Main -->
+  <div id="main" class="hidden">
+    <div class="card">
+      <div class="daytabs">
+        <button id="d1" onclick="setDay(1)">ថ្ងៃទី១ · Day 1 (22 Jan)</button>
+        <button id="d2" onclick="setDay(2)">ថ្ងៃទី២ · Day 2 (23 Jan)</button>
+      </div>
+      <p class="note" id="dayNote" style="margin:8px 0 0"></p>
+    </div>
+
+    <div id="result"></div>
+
+    <div class="card">
+      <div class="row">
+        <button id="camBtn" onclick="toggleCam()">📷 ស្កេន QR / Scan QR</button>
+        <label class="btn secondary" style="flex:0 1 auto">🖼️ រូបថត / Photo
+          <input type="file" accept="image/*" capture="environment" class="hidden" onchange="scanFile(this)">
+        </label>
+      </div>
+      <div id="reader" style="margin-top:10px"></div>
+      <label class="q" for="code">លេខកូដ ឬ ម៉ាស៊ីនស្កេន <span class="en">/ Code or handheld scanner</span></label>
+      <input type="text" id="code" placeholder="LM27-XXXXXX" autocomplete="off" autocapitalize="characters">
+      <label class="q" for="q">ស្វែងរកតាមឈ្មោះ ឬលេខទូរស័ព្ទ <span class="en">/ Search by name or phone</span></label>
+      <input type="text" id="q" placeholder="SOK / សុខ / 012..." autocomplete="off">
+      <div id="hits"></div>
+    </div>
+    <p class="note" style="text-align:center"><a href="<?= appUrl ?>?page=admin">Admin</a> · <a href="#" onclick="logout();return false">Sign out</a></p>
+  </div>
+</div>
+
+<script src="/vendor/html5-qrcode.min.js"></script>
+<script>
+  var APP_URL = <?= appUrl ?>;
+  var URL_ID = <?= params.id || '' ?>;
+  var S = { pin: '', staff: '', day: 1 };
+  function store(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+  function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function run(fn, args, ok, fail) {
+    var r = google.script.run.withSuccessHandler(ok).withFailureHandler(fail || function (e) { showErr(e.message || String(e)); });
+    r[fn].apply(r, args);
+  }
+
+  function login(silent) {
+    var pin = silent ? load('lm_pin') : $('pin').value.trim();
+    var staff = silent ? (load('lm_staff') || '') : $('staff').value.trim();
+    if (!pin) return;
+    run('staffLogin', [pin], function (r) {
+      S.pin = pin; S.staff = staff; store('lm_pin', pin); store('lm_staff', staff);
+      var saved = sessionStorage.getItem('lm_day');
+      setDay(saved ? Number(saved) : r.suggestedDay, true);
+      $('dayNote').textContent = 'ថ្ងៃនេះ / Today: ' + r.today + (r.eventDays.indexOf(r.today) < 0 ? '  (not an event day – choose the day manually)' : '');
+      $('login').classList.add('hidden'); $('main').classList.remove('hidden');
+      refreshCounts();
+      if (URL_ID) { doCheckIn(URL_ID); URL_ID = ''; }
+      else $('code').focus();
+    }, function (e) {
+      store('lm_pin', null);
+      if (!silent) { $('loginErr').textContent = e.message || String(e); $('loginErr').classList.remove('hidden'); }
+    });
+  }
+  function logout() { store('lm_pin', null); location.href = APP_URL + '?page=checkin'; }
+  var lastCode = '';
+
+  function setDay(d, quiet) {
+    S.day = d; sessionStorage.setItem('lm_day', d);
+    $('d1').classList.toggle('on', d === 1); $('d2').classList.toggle('on', d === 2);
+    if (!quiet) $('result').innerHTML = '';
+  }
+
+  function refreshCounts() {
+    run('counts', [S.pin], function (c) {
+      $('counts').textContent = 'Approved ' + (c.approved || 0) + ' (pending ' + (c.pending || 0) + ')' +
+        ' · Day 1: ' + (c.day1 || 0) + ' · Day 2: ' + (c.day2 || 0);
+    }, function () {});
+  }
+
+  function extractId(text) {
+    var m = String(text || '').toUpperCase().match(/LM27-[A-Z0-9]{6}/);
+    return m ? m[0] : String(text || '').trim().toUpperCase();
+  }
+
+  var busy = false, lastAt = 0;
+  function doCheckIn(raw) {
+    var id = extractId(raw);
+    if (!id) return;
+    if (id === lastCode && Date.now() - lastAt < 4000) return;
+    if (busy) return;
+    busy = true; lastCode = id; lastAt = Date.now();
+    showMsg('warn', '⏳', 'កំពុងពិនិត្យ... / Checking ' + id);
+    run('checkIn', [S.pin, id, S.day, S.staff], function (r) {
+      busy = false;
+      if (!r.ok && r.person) {
+        beep(false);
+        var why = r.reason === 'pending' ? 'មិនទាន់អនុម័ត / Not approved yet (pending)' : 'ត្រូវបានបដិសេធ / Registration was rejected';
+        showPerson('err', '⛔', why, r.person, false);
+        var b = el('button', '', '✔ អនុម័ត និងចុះវត្តមាន / Approve now & check in');
+        b.style.marginTop = '10px';
+        b.onclick = function () {
+          b.disabled = true;
+          run('setStatus', [S.pin, r.person.id, 'approved', S.staff], function () { lastCode = ''; doCheckIn(r.person.id); });
+        };
+        $('result').firstChild.appendChild(b);
+        return;
+      }
+      if (!r.ok) { beep(false); showMsg('err', '✖', 'រកមិនឃើញ / Not found: ' + id); return; }
+      var p = r.person;
+      if (r.already) { beep(false); showPerson('warn', '⚠️', 'បានចុះវត្តមានរួចហើយ / Already checked in – Day ' + S.day + ' at ' + r.at.slice(11, 16), p); }
+      else { beep(true); showPerson('ok', '✅', 'ចុះវត្តមានជោគជ័យ / Checked in – Day ' + S.day + ' – ' + r.at.slice(11, 16), p, true); }
+      refreshCounts();
+    }, function (e) { busy = false; showErr(e.message || String(e)); });
+  }
+
+  function showMsg(kind, icon, text) {
+    var r = $('result'); r.innerHTML = '';
+    var box = el('div', 'result ' + kind); box.appendChild(el('div', 'big', icon)); box.appendChild(el('div', '', text));
+    r.appendChild(box);
+  }
+  function showErr(t) { showMsg('err', '✖', t); }
+  function showPerson(kind, icon, text, p, canUndo) {
+    var r = $('result'); r.innerHTML = '';
+    var box = el('div', 'result ' + kind);
+    box.appendChild(el('div', 'big', icon));
+    box.appendChild(el('div', '', text));
+    box.appendChild(el('div', 'name', p.nameKh));
+    box.appendChild(el('div', '', p.nameLatin + ' · ' + p.id));
+    box.appendChild(el('div', 'note', p.position + (p.detail ? ' · ' + p.detail : '')));
+    box.appendChild(el('div', 'note', '☎ ' + p.phone));
+    box.appendChild(el('div', 'note', 'Day 1: ' + (p.day1 ? '✓ ' + p.day1.slice(11, 16) : '—') + ' · Day 2: ' + (p.day2 ? '✓ ' + p.day2.slice(11, 16) : '—')));
+    if (canUndo) {
+      var u = el('button', 'secondary', 'មិនធ្វើវិញ / Undo'); u.style.marginTop = '10px';
+      u.onclick = function () { run('undoCheckIn', [S.pin, p.id, S.day], function () { showMsg('warn', '↩', 'Undone: ' + p.nameLatin); refreshCounts(); lastCode = ''; }); };
+      box.appendChild(u);
+    }
+    r.appendChild(box);
+    r.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  var actx;
+  function beep(good) {
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      var o = actx.createOscillator(), g = actx.createGain();
+      o.frequency.value = good ? 880 : 220; g.gain.value = 0.15;
+      o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + (good ? 0.15 : 0.4));
+    } catch (e) {}
+  }
+
+  // Camera scanner
+  var scanner = null, scanning = false;
+  function toggleCam() {
+    if (scanning) { scanner.stop().then(function () { scanning = false; $('camBtn').textContent = '📷 ស្កេន QR / Scan QR'; }); return; }
+    scanner = scanner || new Html5Qrcode('reader');
+    scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 240 }, function (text) { doCheckIn(text); }, function () {})
+      .then(function () { scanning = true; $('camBtn').textContent = '⏹ បិទកាមេរ៉ា / Stop camera'; })
+      .catch(function (e) {
+        showMsg('warn', '📷', 'Camera is not available here. Use "Photo", a handheld scanner, or your phone camera app (it opens this page and checks in automatically). (' + e + ')');
+      });
+  }
+  function scanFile(input) {
+    if (!input.files.length) return;
+    var s = new Html5Qrcode('reader');
+    s.scanFile(input.files[0], false).then(function (text) { doCheckIn(text); })
+      .catch(function () { showErr('រកមិនឃើញ QR ក្នុងរូបថត / No QR code found in photo'); })
+      .finally(function () { input.value = ''; try { s.clear(); } catch (e) {} });
+  }
+
+  // Handheld scanner / manual code (scanners type the text then press Enter)
+  $('code').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); var v = this.value; this.value = ''; lastCode = ''; doCheckIn(v); }
+  });
+
+  // Search
+  var tmr;
+  $('q').addEventListener('input', function () {
+    clearTimeout(tmr); var q = this.value.trim();
+    if (q.length < 2) { $('hits').innerHTML = ''; return; }
+    tmr = setTimeout(function () {
+      run('search', [S.pin, q], function (list) {
+        var h = $('hits'); h.innerHTML = '';
+        if (!list.length) { h.appendChild(el('p', 'note', 'គ្មានលទ្ធផល / No results')); return; }
+        list.forEach(function (p) {
+          var row = el('div', 'hit');
+          var info = el('div'); info.appendChild(el('div', '', p.nameKh + ' · ' + p.nameLatin));
+          var done = S.day === 2 ? p.day2 : p.day1;
+          if (p.status !== 'approved') done = false;
+          info.appendChild(el('div', 'note', (p.status !== 'approved' ? '⛔ ' + p.status.toUpperCase() + ' · ' : '') + p.id + ' · ' + p.phone + ' · Day 1 ' + (p.day1 ? '✓' : '—') + ' · Day 2 ' + (p.day2 ? '✓' : '—')));
+          var b = el('button', done ? 'secondary' : '', done ? '✓' : 'Check in');
+          b.onclick = function () { lastCode = ''; doCheckIn(p.id); };
+          row.appendChild(info); row.appendChild(b); h.appendChild(row);
+        });
+      });
+    }, 350);
+  });
+  $('pin').addEventListener('keydown', function (e) { if (e.key === 'Enter') login(); });
+
+  if (load('lm_pin')) login(true);
+</script>
+</body>
+</html>

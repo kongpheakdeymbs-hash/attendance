@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <script src="/rpc.js"></script>
+  <meta charset="utf-8">
+  <?!= include('Styles'); ?>
+</head>
+<body>
+<?!= include('Brand'); ?>
+<div class="wrap">
+  <header class="hero">
+    <span class="eyebrow">Live Surgical Workshop · ការចុះឈ្មោះ</span>
+    <h1>សិក្ខាសាលាស្តីពី «<?= cfg.EVENT_KH ?>»</h1>
+    <p class="en"><?= cfg.EVENT_EN ?></p>
+    <div class="meta">
+      <div class="fact"><small>កាលបរិច្ឆេទ · Date</small>ថ្ងៃទី២២-២៣ ខែមករា ឆ្នាំ២០២៧<br>22–23 January 2027 · 8:00–15:30</div>
+      <div class="fact"><small>ទីកន្លែង · Venue</small><?= cfg.VENUE_KH ?><br><?= cfg.VENUE_EN ?></div>
+    </div>
+  </header>
+
+  <div class="card">
+    <p style="margin-top:0">សូមគោរពអញ្ជើញ ឯកឧត្តម លោកជំទាវ លោក លោកស្រី សាស្រ្តាចារ្យ វេជ្ជបណ្ឌិត និស្សិត ចុះឈ្មោះដើម្បីចូលរួមដោយផ្ទាល់។<br>
+      <span class="note">You are cordially invited to register to attend in person.</span></p>
+    <ul class="schedule">
+      <li><div class="day"><b>22</b><span>Jan</span></div>
+        <div><b>បទបង្ហាញដោយអ្នកជំនាញជាតិ និងអន្តរជាតិ</b><br><span class="note">Day 1 · Lectures by national and international experts · 8:00–15:30</span></div></li>
+      <li><div class="day"><b>23</b><span>Jan</span></div>
+        <div><b>វះកាត់បន្តផ្ទាល់ និងពិភាក្សាបន្តផ្ទាល់ (Live Surgery)</b><br><span class="note">Day 2 · Live surgery and live discussion · 8:00–15:30</span></div></li>
+    </ul>
+    <? if (cfg.AGENDA_URL) { ?><p><a class="btn secondary" href="<?= cfg.AGENDA_URL ?>">📄 កម្មវិធីលម្អិត / View agenda</a></p><? } ?>
+    <div class="alert info" style="margin-bottom:0">ក្រុមការងារនៃ មន្ទីរពេទ្យ ហ្លួង ម៉ែ នឹងធ្វើការទាក់ទងត្រលប់ទៅលោកអ្នកវិញមុនថ្ងៃកម្មវិធី ១សប្ដាហ៍។<br>
+      <span style="font-size:14px">Our team will contact you one week before the event.</span></div>
+  </div>
+
+  <? if (!regOpen) { ?>
+    <div class="card"><div class="alert warn" style="margin:0">ការចុះឈ្មោះត្រូវបានបិទ។ / Registration is now closed.</div></div>
+  <? } else { ?>
+  <form id="f" class="card" novalidate autocomplete="on">
+    <h2><span class="step">1</span> ទំនាក់ទំនង / Contact</h2>
+    <p class="note">សូមមេត្តាបញ្ចូលទិន្នន័យខាងក្រោមឲ្យបានត្រឹមត្រូវ · Please fill in your details accurately.</p>
+    <input type="text" name="website" class="hidden" tabindex="-1" autocomplete="off">
+
+    <div class="field" data-f="email">
+      <label class="q" for="email">អ៊ីមែល <span class="en">/ Email</span> <span class="req">*</span></label>
+      <input type="email" id="email" name="email" inputmode="email" autocomplete="email" placeholder="name@example.com">
+      <div class="errmsg">សូមបញ្ចូលអ៊ីមែលត្រឹមត្រូវ / Enter a valid email</div>
+    </div>
+
+    <div class="divider"></div>
+    <h2><span class="step">2</span> ព័ត៌មានផ្ទាល់ខ្លួន / Personal information</h2>
+
+    <div class="field" data-f="nameKh">
+      <label class="q" for="nameKh">គោត្តនាម និងនាមខ្លួន (ជាភាសាខ្មែរ) <span class="en">/ Full name in Khmer</span> <span class="req">*</span></label>
+      <input type="text" id="nameKh" name="nameKh" placeholder="ឧ. សុខ សុភា">
+      <div class="errmsg">ចាំបាច់ / Required</div>
+    </div>
+
+    <div class="field" data-f="nameLatin">
+      <label class="q" for="nameLatin">គោត្តនាម និងនាមខ្លួន (ជាអក្សរឡាតាំង) <span class="en">/ Full name in Latin letters</span> <span class="req">*</span></label>
+      <input type="text" id="nameLatin" name="nameLatin" placeholder="e.g. SOK SOPHEA" style="text-transform:uppercase" autocomplete="name">
+      <div class="errmsg">ចាំបាច់ / Required</div>
+    </div>
+
+    <div class="field" data-f="gender">
+      <label class="q">ភេទ <span class="en">/ Gender</span> <span class="req">*</span></label>
+      <div class="opts cols2">
+        <label class="opt"><input type="radio" name="gender" value="M"> ប្រុស <small>Male</small></label>
+        <label class="opt"><input type="radio" name="gender" value="F"> ស្រី <small>Female</small></label>
+      </div>
+      <div class="errmsg">សូមជ្រើសរើស / Please choose</div>
+    </div>
+
+    <div class="field" data-f="dob">
+      <label class="q" for="dob">ថ្ងៃ ខែ ឆ្នាំ កំណើត <span class="en">/ Date of birth</span> <span class="req">*</span></label>
+      <input type="date" id="dob" name="dob" min="1930-01-01" max="2012-12-31" autocomplete="bday">
+      <div class="errmsg">ចាំបាច់ / Required</div>
+    </div>
+
+    <div class="field" data-f="phone">
+      <label class="q" for="phone">លេខទូរស័ព្ទ <span class="en">/ Phone number</span> <span class="req">*</span></label>
+      <input type="tel" id="phone" name="phone" inputmode="tel" autocomplete="tel" placeholder="012 345 678">
+      <div class="errmsg">សូមបញ្ចូលលេខទូរស័ព្ទត្រឹមត្រូវ / Enter a valid phone number</div>
+    </div>
+
+    <div class="divider"></div>
+    <h2><span class="step">3</span> មុខងារ / Professional information</h2>
+    <div class="field" data-f="position">
+      <label class="q">មុខងារបច្ចុប្បន្ន <span class="en">/ Current position</span> <span class="req">*</span></label>
+      <div class="opts">
+        <label class="opt"><input type="radio" name="position" value="doctor"> វេជ្ជបណ្ឌិត <small>Medical doctor</small></label>
+        <label class="opt"><input type="radio" name="position" value="resident"> និស្សិតឯកទេស <small>Specialist resident</small></label>
+        <label class="opt"><input type="radio" name="position" value="student"> និស្សិតវេជ្ជសាស្រ្ត <small>Medical student</small></label>
+        <label class="opt"><input type="radio" name="position" value="other"> ផ្សេងៗ <small>Other</small></label>
+      </div>
+      <div class="errmsg">សូមជ្រើសរើស / Please choose</div>
+    </div>
+
+    <!-- Doctor / Other -->
+    <div id="secWork" class="sub hidden">
+      <div class="field show-other hidden" data-f="positionOther">
+        <label class="q" for="positionOther">សូមបញ្ជាក់មុខងារ <span class="en">/ Please specify your position</span> <span class="req">*</span></label>
+        <input type="text" id="positionOther" name="positionOther" placeholder="e.g. Nurse, Anesthetist">
+        <div class="errmsg">ចាំបាច់ / Required</div>
+      </div>
+      <div class="field" data-f="workplace">
+        <label class="q" for="workplace">ទីកន្លែងបម្រើការងារ <span class="en">/ Workplace</span> <span class="req">*</span></label>
+        <input type="text" id="workplace" name="workplace" placeholder="e.g. Calmette Hospital">
+        <div class="errmsg">ចាំបាច់ / Required</div>
+      </div>
+      <div class="field" data-f="sector">
+        <label class="q">អង្គភាពរដ្ឋ/ស្ថាប័នឯកជន <span class="en">/ Public or private institution</span> <span class="req">*</span></label>
+        <div class="opts cols2">
+          <label class="opt"><input type="radio" name="sector" value="Public"> អង្គភាពរដ្ឋ <small>Public</small></label>
+          <label class="opt"><input type="radio" name="sector" value="Private"> ស្ថាប័នឯកជន <small>Private</small></label>
+        </div>
+        <div class="errmsg">សូមជ្រើសរើស / Please choose</div>
+      </div>
+      <div class="field" data-f="role">
+        <label class="q" for="role">តួនាទី <span class="en">/ Role</span> <span class="req">*</span></label>
+        <input type="text" id="role" name="role" placeholder="e.g. Urologist, Head of department">
+        <div class="errmsg">ចាំបាច់ / Required</div>
+      </div>
+    </div>
+
+    <!-- Student / Resident -->
+    <div id="secStudy" class="sub hidden">
+      <div class="field" data-f="university">
+        <label class="q">សាកលវិទ្យាល័យ ឬ គ្រឹះស្ថានសិក្សា <span class="en">/ University or institute</span> <span class="req">*</span></label>
+        <div class="opts" id="uniOpts"></div>
+        <div class="errmsg">សូមជ្រើសរើស / Please choose</div>
+      </div>
+      <div class="field hidden" data-f="universityOther" id="uniOtherWrap">
+        <label class="q" for="universityOther">សូមបញ្ជាក់ឈ្មោះគ្រឹះស្ថាន <span class="en">/ Please specify</span> <span class="req">*</span></label>
+        <input type="text" id="universityOther" name="universityOther">
+        <div class="errmsg">ចាំបាច់ / Required</div>
+      </div>
+      <div class="field hidden" data-f="specialty" id="specWrap">
+        <label class="q" for="specialty">ជំនាញបច្ចេកទេស <span class="en">/ Specialty</span> <span class="req">*</span></label>
+        <input type="text" id="specialty" name="specialty" placeholder="e.g. Urology, General surgery">
+        <div class="errmsg">ចាំបាច់ / Required</div>
+      </div>
+      <div class="field" data-f="year">
+        <label class="q">ឆ្នាំសិក្សា <span class="en">/ Year of study</span> <span class="req">*</span></label>
+        <div class="opts cols4" id="yearOpts"></div>
+        <div class="errmsg">សូមជ្រើសរើស / Please choose</div>
+      </div>
+    </div>
+
+    <div id="formErr" class="alert err hidden"></div>
+    <button type="submit" id="submitBtn" class="block" style="margin-top:20px">ចុះឈ្មោះ / Register</button>
+  </form>
+  <? } ?>
+
+  <div id="done" class="card ticket hidden">
+    <div id="doneMsg" class="alert ok"></div>
+    <div id="pendingBox">
+      <div class="bigicon">⏳</div>
+      <p><b>ការចុះឈ្មោះរបស់លោកអ្នកកំពុងរង់ចាំការអនុម័ត។</b><br>
+        នៅពេលត្រូវបានអនុម័ត លោកអ្នកនឹងទទួលបាន QR កូដតាមអ៊ីមែល ដើម្បីចុះវត្តមានចូលរួមកម្មវិធី។</p>
+      <p class="note">Your registration is waiting for approval. Once approved, you will receive your QR code by email to check in at the event.</p>
+      <p>លេខចុះឈ្មោះ / Registration number</p>
+      <div class="code" id="code"></div>
+      <a class="btn" id="ticketLink" href="#">ពិនិត្យស្ថានភាព / Check my status</a>
+      <p class="note">សូមរក្សាទុកតំណនេះ ដើម្បីពិនិត្យស្ថានភាព និងទទួល QR កូដ។ / Save this link to check your status and get your QR code.</p>
+    </div>
+    <p class="note">☎️ សូមរង់ចាំការខលទាក់ទងពីក្រុមការងាររបស់មន្ទីរពេទ្យ / Please wait for a call from the hospital team.</p>
+  </div>
+
+  <footer>
+    សម្រាប់ព័ត៌មានបន្ថែម / More information:<br>
+    ☎️ <a href="tel:085222565"><?= cfg.CONTACT_PHONE ?></a> ·
+    ✉️ <a href="mailto:<?= cfg.CONTACT_EMAIL ?>"><?= cfg.CONTACT_EMAIL ?></a> ·
+    <a href="<?= cfg.FACEBOOK_URL ?>">Facebook: Luang Mè Hospital</a>
+  </footer>
+</div>
+
+<script>
+  var APP_URL = <?= appUrl ?>;
+  var UNIS = {
+    student: [
+      ['UHS', 'សាកលវិទ្យាល័យវិទ្យាសាស្ត្រសុខាភិបាល (UHS)'],
+      ['HSI RCAF', 'វិទ្យាស្ថានវិទ្យាសាស្ត្រសុខាភិបាលកងយោធពលខេមរភូមិន្ទ (HSI RCAF)'],
+      ['IU', 'សាកលវិទ្យាល័យអន្តរជាតិ (IU)'],
+      ['UP', 'សាកលវិទ្យាល័យពុទ្ធិសាស្រ្ត (UP)'],
+      ['NU', 'សាកលវិទ្យាល័យន័រតុន (NU)'],
+      ['other', 'ផ្សេងៗ / Other']
+    ],
+    resident: [
+      ['UHS', 'សាកលវិទ្យាល័យវិទ្យាសាស្ត្រសុខាភិបាល (UHS)'],
+      ['IU', 'សាកលវិទ្យាល័យអន្តរជាតិ (IU)'],
+      ['other', 'ផ្សេងៗ / Other']
+    ]
+  };
+  var YEARS = { student: ['5', '6', '7', '8'], resident: ['1', '2', '3', '4'] };
+  var KH_DIGITS = '០១២៣៤៥៦៧៨៩';
+  function khNum(s) { return String(s).replace(/\d/g, function (d) { return KH_DIGITS[d]; }); }
+
+  var form = document.getElementById('f');
+  function val(name) {
+    var el = form.elements[name];
+    if (!el) return '';
+    if (el instanceof RadioNodeList) return el.value || '';
+    return (el.value || '').trim();
+  }
+  function radioGroup(container, name, items) {
+    container.innerHTML = '';
+    items.forEach(function (it) {
+      var lab = document.createElement('label'); lab.className = 'opt';
+      var inp = document.createElement('input'); inp.type = 'radio'; inp.name = name; inp.value = it[0];
+      lab.appendChild(inp); lab.appendChild(document.createTextNode(' ' + it[1]));
+      container.appendChild(lab);
+    });
+  }
+
+  function onPosition() {
+    var p = val('position');
+    var study = p === 'student' || p === 'resident';
+    var work = p === 'doctor' || p === 'other';
+    document.getElementById('secStudy').classList.toggle('hidden', !study);
+    document.getElementById('secWork').classList.toggle('hidden', !work);
+    document.querySelector('.show-other').classList.toggle('hidden', p !== 'other');
+    document.getElementById('specWrap').classList.toggle('hidden', p !== 'resident');
+    if (study) {
+      radioGroup(document.getElementById('uniOpts'), 'university', UNIS[p]);
+      radioGroup(document.getElementById('yearOpts'), 'year',
+        YEARS[p].map(function (y) { return [y, 'ឆ្នាំទី ' + khNum(y) + ' (Year ' + y + ')']; }));
+      document.getElementById('uniOtherWrap').classList.add('hidden');
+    }
+  }
+
+  if (form) {
+    form.addEventListener('change', function (e) {
+      if (e.target.name === 'position') onPosition();
+      if (e.target.name === 'university')
+        document.getElementById('uniOtherWrap').classList.toggle('hidden', e.target.value !== 'other');
+      clearErr(e.target.closest('.field'));
+    });
+    form.addEventListener('input', function (e) { clearErr(e.target.closest('.field')); });
+    form.addEventListener('submit', submit);
+  }
+
+  function clearErr(field) { if (field) { field.classList.remove('has-err', 'invalid-group'); field.querySelectorAll('.invalid').forEach(function (i) { i.classList.remove('invalid'); }); } }
+  function markErr(name) {
+    var field = form.querySelector('.field[data-f="' + name + '"]');
+    if (!field) return;
+    field.classList.add('has-err');
+    var inp = field.querySelector('input:not([type=radio])');
+    if (inp) inp.classList.add('invalid'); else field.classList.add('invalid-group');
+  }
+
+  function collect() {
+    var names = ['email', 'nameKh', 'nameLatin', 'gender', 'dob', 'phone', 'position', 'university',
+      'universityOther', 'year', 'specialty', 'workplace', 'sector', 'role', 'positionOther', 'website'];
+    var d = {}; names.forEach(function (n) { d[n] = val(n); });
+    return d;
+  }
+
+  function validate(d) {
+    var errs = [];
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) errs.push('email');
+    ['nameKh', 'nameLatin', 'gender', 'dob', 'position'].forEach(function (k) { if (!d[k]) errs.push(k); });
+    if (d.phone.replace(/[^\d]/g, '').length < 8) errs.push('phone');
+    if (d.position === 'student' || d.position === 'resident') {
+      if (!d.university) errs.push('university');
+      if (d.university === 'other' && !d.universityOther) errs.push('universityOther');
+      if (!d.year) errs.push('year');
+      if (d.position === 'resident' && !d.specialty) errs.push('specialty');
+    }
+    if (d.position === 'doctor' || d.position === 'other') {
+      ['workplace', 'sector', 'role'].forEach(function (k) { if (!d[k]) errs.push(k); });
+      if (d.position === 'other' && !d.positionOther) errs.push('positionOther');
+    }
+    return errs;
+  }
+
+  function submit(e) {
+    e.preventDefault();
+    form.querySelectorAll('.field').forEach(clearErr);
+    var errBox = document.getElementById('formErr'); errBox.classList.add('hidden');
+    var d = collect();
+    var errs = validate(d);
+    if (errs.length) { errs.forEach(markErr); showFirstErr(); return; }
+    var btn = document.getElementById('submitBtn');
+    btn.disabled = true; btn.textContent = 'កំពុងបញ្ជូន... / Submitting...';
+    google.script.run
+      .withSuccessHandler(function (res) {
+        btn.disabled = false; btn.textContent = 'ចុះឈ្មោះ / Register';
+        if (!res.ok) { res.fields.forEach(markErr); showFirstErr(); return; }
+        showDone(res);
+      })
+      .withFailureHandler(function (err) {
+        btn.disabled = false; btn.textContent = 'ចុះឈ្មោះ / Register';
+        errBox.textContent = 'មានបញ្ហា សូមព្យាយាមម្តងទៀត / Something went wrong, please try again. (' + (err && err.message || err) + ')';
+        errBox.classList.remove('hidden');
+      })
+      .register(d);
+  }
+  function showFirstErr() {
+    var first = form.querySelector('.has-err');
+    var errBox = document.getElementById('formErr');
+    errBox.textContent = 'សូមពិនិត្យចន្លោះដែលមានពណ៌ក្រហម / Please check the fields marked in red.';
+    errBox.classList.remove('hidden');
+    if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function showDone(res) {
+    form.classList.add('hidden');
+    var msg = document.getElementById('doneMsg');
+    var box = document.getElementById('done'); box.classList.remove('hidden');
+    if (res.duplicate) {
+      msg.className = 'alert warn';
+      document.getElementById('pendingBox').classList.add('hidden');
+      var t = 'អ៊ីមែល ឬលេខទូរស័ព្ទនេះបានចុះឈ្មោះរួចហើយ។ / This email or phone is already registered. ';
+      if (res.status === 'approved') t += res.emailOn
+        ? 'យើងបានផ្ញើ QR កូដទៅអ៊ីមែលរបស់អ្នកម្តងទៀត។ / We have re-sent your QR code to your email.'
+        : 'សូមទាក់ទង 085 222 565 ដើម្បីទទួល QR កូដ។ / Please call 085 222 565 to get your QR code.';
+      else if (res.status === 'pending') t += 'ការចុះឈ្មោះកំពុងរង់ចាំការអនុម័ត។ / It is still waiting for approval.';
+      else t += 'សម្រាប់ព័ត៌មាន សូមទាក់ទង 085 222 565។ / For information, please call 085 222 565.';
+      msg.textContent = t;
+    } else {
+      msg.textContent = 'បានទទួលការចុះឈ្មោះ! / Registration received!' +
+        (res.emailSent ? ' យើងបានផ្ញើអ៊ីមែលបញ្ជាក់។ / A confirmation email has been sent.' : '');
+      document.getElementById('code').textContent = res.id;
+      document.getElementById('ticketLink').href = APP_URL + '?page=ticket&id=' + encodeURIComponent(res.id);
+    }
+    box.scrollIntoView({ behavior: 'smooth' });
+  }
+</script>
+</body>
+</html>
