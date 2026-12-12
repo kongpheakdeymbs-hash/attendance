@@ -34,8 +34,8 @@ const CONFIG = {
   ID_PREFIX: 'LM27-',
   EVENT_KH: 'ភាពជាក់លាក់ ជំនាញ និងបច្ចេកវិទ្យាចុងក្រោយដើម្បីអភិវឌ្ឍន៍បច្ចេកទេសការវះកាត់ជំងឺក្រួសប្រព័ន្ធផ្លូវទឹកនោមនៅកម្ពុជា',
   EVENT_EN: 'Live Surgical Workshop: Precision, Skill, and Latest Technology: Shaping the Future of Stone Surgery in Cambodia',
-  VENUE_KH: 'មន្ទីរពេទ្យ ហ្លួង ម៉ែ (សាលសន្និបាត ជាន់ទី៤)',
-  VENUE_EN: 'Luang Mè Hospital (Conference Hall, 4th floor)',
+  VENUE_KH: 'មន្ទីរពេទ្យ ហ្លួង ម៉ែ (សហសាល)',
+  VENUE_EN: 'Luang Mè Hospital',
   CONTACT_PHONE: '085 222 565',
   CONTACT_EMAIL: 'luangme.hospital@gmail.com',
   FACEBOOK_URL: 'https://www.facebook.com/share/19KTob2PWk/?mibextid=wwXIfr',
@@ -197,7 +197,7 @@ const eventBlock = () => `
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EEF4FC;border:1px solid #D9E7F8;border-radius:10px;margin:14px 0">
     <tr><td style="padding:14px 16px;font-size:14px">
       <b style="color:#0B4A9E">${esc(CONFIG.EVENT_KH)}</b><br><i style="color:#5A6B82">${esc(CONFIG.EVENT_EN)}</i><br><br>
-      📅 <b>២២-២៣ មករា ២០២៧ / 22–23 January 2027</b>, 8:00–15:30<br>
+      📅 <b>២២-២៣ មករា ២០២៧ / 22–23 January 2027</b><br>
       📍 ${esc(CONFIG.VENUE_KH)} / ${esc(CONFIG.VENUE_EN)}
     </td></tr>
   </table>`;
