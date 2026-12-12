@@ -41,12 +41,19 @@
     box.appendChild(el('div', 'alert ok', '✅ បានអនុម័ត / Approved'));
     box.appendChild(el('div', '', t.nameKh)).style.fontSize = '22px';
     box.appendChild(el('div', 'note', t.nameLatin + ' · ' + t.position));
-    var q = el('div', 'qr'); q.style.margin = '14px 0 4px';
-    var qr = qrcode(0, 'M'); qr.addData(APP_URL + '?page=checkin&id=' + encodeURIComponent(t.id)); qr.make();
-    q.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
-    box.appendChild(q);
+    var cardSrc = '/card/' + encodeURIComponent(t.id) + '.jpg';
+    var img = el('img', 'pass'); img.alt = 'Workshop pass ' + t.id; img.src = cardSrc;
+    var dl = el('a', 'btn secondary', '⬇ ទាញយកប័ណ្ណ / Download pass'); dl.href = cardSrc + '?download=1'; dl.style.marginTop = '12px';
+    img.onerror = function () { // fallback: plain QR code
+      var q = el('div', 'qr'); q.style.margin = '14px 0 4px';
+      var qr = qrcode(0, 'M'); qr.addData(APP_URL + '?page=checkin&id=' + encodeURIComponent(t.id)); qr.make();
+      q.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+      img.replaceWith(q); dl.remove();
+    };
+    box.appendChild(img);
+    box.appendChild(dl);
     box.appendChild(el('div', 'code', t.id));
-    box.appendChild(el('p', 'note', 'សូមបង្ហាញ QR កូដនេះនៅតុចុះឈ្មោះ ពេលមកដល់ ទាំងថ្ងៃទី២២ និងថ្ងៃទី២៣ / Show this QR code at the desk when you arrive, on both days.'));
+    box.appendChild(el('p', 'note', 'សូមបង្ហាញប័ណ្ណ QR នេះនៅតុចុះឈ្មោះ ពេលមកដល់ ទាំងថ្ងៃទី២២ និងថ្ងៃទី២៣ / Show this pass at the desk when you arrive, on both days.'));
   }).withFailureHandler(function () {
     box.innerHTML = ''; box.appendChild(el('div', 'alert err', 'មានបញ្ហា / Error loading ticket'));
   }).getTicket(ID);

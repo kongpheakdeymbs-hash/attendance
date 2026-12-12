@@ -71,7 +71,7 @@ Full steps are in [RAILWAY.md](RAILWAY.md). In short:
 
 1. In Railway, choose **New Project → Deploy from GitHub repo** and pick this repo. It builds with the `Dockerfile` (see `railway.json`).
 2. Add a **Volume** to the service, mounted at **`/data`**. This keeps the database between deploys.
-3. Under **Variables**, set `STAFF_PIN`, `PUBLIC_URL` and the `SMTP_*` values. Railway sets `PORT` itself, and `DATA_DIR` is already `/data`.
+3. Under **Variables**, set `STAFF_PIN`, `PUBLIC_URL` and the email values (`BREVO_API_KEY` + `MAIL_FROM` on Railway, see RAILWAY.md). Railway sets `PORT` itself, and `DATA_DIR` is already `/data`.
 4. Under **Settings → Networking**, click **Generate Domain**, then put that address in `PUBLIC_URL`.
 
 ### Option C: Render
@@ -80,7 +80,9 @@ Create a **Web Service** from the repo, using Docker. Choose a paid instance typ
 
 ## Email (optional, recommended)
 
-Use the hospital Gmail with an **App Password**:
+On Railway (Free/Hobby), use Brevo: see **RAILWAY.md → Email**. Approved people get their pass (event card + QR + name) automatically.
+
+On a server that allows SMTP, you can use the hospital Gmail with an **App Password**:
 
 1. Turn on 2-Step Verification for the Google account.
 2. Go to <https://myaccount.google.com/apppasswords> and create a password.
@@ -108,3 +110,8 @@ Gmail SMTP allows roughly 500 emails a day, which is enough for 200 registration
 - Keep the PIN private and change it after the event. To change it, edit `.env` and restart.
 - The check-in and admin pages are useless without the PIN, and all data access is checked on the server.
 - The form has a simple anti-spam trap and a limit of 60 registrations per 10 minutes from one network.
+
+## Pass design
+
+`assets/card.jpg` is the pass background (1063×1535). `card.js` puts the QR code in the middle and the name in the yellow frame,
+using the fonts in `assets/fonts` (Noto Sans / Noto Sans Khmer, SIL Open Font License). To change the design, replace the image with one of the same size and layout.

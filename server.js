@@ -10,7 +10,7 @@
 'use strict';
 const express = require('express');
 const Database = require('better-sqlite3');
-const QRCode = require('qrcode');
+const { cardFor } = require('./card');
 const nodemailer = require('nodemailer');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -156,17 +156,67 @@ function summary(r) {
 }
 
 // ------------------------------------------------------------- email (optional)
-const mailer = ENV.SMTP_USER && ENV.SMTP_PASS ? nodemailer.createTransport({
+// Three ways to send, first one configured wins:
+//   BREVO_API_KEY  – Brevo HTTPS API (works on every Railway plan; free 300 emails/day)
+//   RESEND_API_KEY – Resend HTTPS API (needs your own verified domain)
+//   SMTP_USER/PASS – SMTP, e.g. Gmail app password (Railway allows SMTP only on Pro plan)
+const MAIL_FROM = ENV.MAIL_FROM || ENV.SMTP_FROM || ENV.SMTP_USER || 'luangme.hospital@gmail.com';
+const MAIL_NAME = ENV.MAIL_FROM_NAME || 'Luang Mè Hospital';
+const smtp = ENV.SMTP_USER && ENV.SMTP_PASS ? nodemailer.createTransport({
   host: ENV.SMTP_HOST || 'smtp.gmail.com',
   port: Number(ENV.SMTP_PORT || 465),
   secure: Number(ENV.SMTP_PORT || 465) === 465,
   auth: { user: ENV.SMTP_USER, pass: ENV.SMTP_PASS }
 }) : null;
-if (!mailer) console.warn('SMTP not configured: confirmation emails are OFF (QR still shows on screen).');
+const MAIL_PROVIDER = ENV.BREVO_API_KEY ? 'brevo' : ENV.RESEND_API_KEY ? 'resend' : smtp ? 'smtp' : '';
+const mailer = !!MAIL_PROVIDER;
+console.log(mailer ? 'Email: sending with ' + MAIL_PROVIDER + ' from ' + MAIL_FROM
+  : 'Email is OFF (set BREVO_API_KEY, RESEND_API_KEY or SMTP_USER/SMTP_PASS). QR still shows on the status page.');
+
+/**
+ * Send one email. html may use {{LOGO}} and {{CARD}} for images:
+ * SMTP embeds them inline; the HTTPS APIs load them from this site (PUBLIC_URL).
+ * card: optional JPEG Buffer of the participant pass (also attached as a file).
+ */
+async function deliver({ to, subject, html, base, id, card }) {
+  const files = card ? [{ filename: 'Workshop-pass-' + id + '.jpg', content: card }] : [];
+  if (MAIL_PROVIDER === 'smtp') {
+    await smtp.sendMail({
+      from: { name: MAIL_NAME, address: MAIL_FROM }, replyTo: CONFIG.CONTACT_EMAIL, to, subject,
+      html: html.split('{{LOGO}}').join('cid:logo').split('{{CARD}}').join('cid:card'),
+      attachments: [LOGO_ATTACHMENT].concat(card ? [{ filename: files[0].filename, content: card, cid: 'card' }] : [])
+    });
+    return;
+  }
+  html = html.split('{{LOGO}}').join(base + '/logo-email.png').split('{{CARD}}').join(cardUrl(base, id));
+  let res;
+  if (MAIL_PROVIDER === 'brevo') {
+    res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': ENV.BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({
+        sender: { name: MAIL_NAME, email: MAIL_FROM }, to: [{ email: to }], replyTo: { email: CONFIG.CONTACT_EMAIL },
+        subject, htmlContent: html,
+        attachment: files.length ? files.map(f => ({ name: f.filename, content: f.content.toString('base64') })) : undefined
+      })
+    });
+  } else {
+    res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + ENV.RESEND_API_KEY, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        from: `${MAIL_NAME} <${MAIL_FROM}>`, to: [to], reply_to: CONFIG.CONTACT_EMAIL, subject, html,
+        attachments: files.length ? files.map(f => ({ filename: f.filename, content: f.content.toString('base64') })) : undefined
+      })
+    });
+  }
+  if (!res.ok) throw new Error(MAIL_PROVIDER + ' ' + res.status + ': ' + (await res.text()).slice(0, 300));
+}
 
 let PUBLIC_URL = (ENV.PUBLIC_URL || '').replace(/\/+$/, '');
 const baseUrl = req => PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
 const checkinUrl = (base, id) => `${base}/?page=checkin&id=${encodeURIComponent(id)}`;
+const cardUrl = (base, id) => `${base}/card/${encodeURIComponent(id)}.jpg`;
 const ticketUrl = (base, id) => `${base}/?page=ticket&id=${encodeURIComponent(id)}`;
 
 const LOGO_ATTACHMENT = { filename: 'luangme-logo.png', path: path.join(__dirname, 'public', 'logo-email.png'), cid: 'logo' };
@@ -177,7 +227,7 @@ function emailShell(titleKh, titleEn, inner) {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;background:#ffffff;border:1px solid #E1E8F2;border-radius:14px;overflow:hidden;font-family:Arial,'Kantumruy Pro',sans-serif;color:#0F2340;line-height:1.6">
       <tr><td style="padding:14px 26px;border-bottom:1px solid #E1E8F2">
         <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-          <td style="padding-right:12px"><img src="cid:logo" width="50" height="80" alt="Luang Mè Hospital" style="display:block"></td>
+          <td style="padding-right:12px"><img src="{{LOGO}}" width="50" height="80" alt="Luang Mè Hospital" style="display:block"></td>
           <td style="font-size:15px;line-height:1.4"><b style="color:#0B4A9E">មន្ទីរពេទ្យ ហ្លួង ម៉ែ</b><br><span style="color:#5A6B82;font-size:13px">Luang Mè Hospital</span></td>
         </tr></table>
       </td></tr>
@@ -214,12 +264,7 @@ async function sendPendingEmail(r, base) {
     <p style="margin:0 0 16px;font-size:22px;font-weight:bold;letter-spacing:2px;color:#0B4A9E">${r.id}</p>
     <p>${btn(ticketUrl(base, r.id), 'ពិនិត្យស្ថានភាព / Check my status')}</p>
     <p style="color:#5A6B82;font-size:14px">☎️ សូមរង់ចាំការខលទាក់ទងពីក្រុមការងាររបស់មន្ទីរពេទ្យ / Please wait for a call from the hospital team.</p>`);
-  await mailer.sendMail({
-    from: { name: 'Luang Mè Hospital', address: ENV.SMTP_FROM || ENV.SMTP_USER },
-    replyTo: CONFIG.CONTACT_EMAIL, to: r.email,
-    subject: `Registration received / បានទទួលការចុះឈ្មោះ – ${r.id}`, html,
-    attachments: [LOGO_ATTACHMENT]
-  });
+  await deliver({ to: r.email, subject: `Registration received / បានទទួលការចុះឈ្មោះ – ${r.id}`, html, base, id: r.id });
   return true;
 }
 
@@ -240,36 +285,27 @@ async function drainMail() {
       console.error('mail', id, e.message);
       db.prepare("UPDATE registrations SET email_sent='FAILED' WHERE id=?").run(id);
     }
-    await new Promise(res => setTimeout(res, 1500)); // stay well under Gmail limits
+    await new Promise(res => setTimeout(res, 1500)); // stay well under provider rate limits
   }
   mailBusy = false;
 }
 
 async function sendTicket(r, base) {
   if (!mailer || r.status !== 'approved') return false;
-  const qr = await QRCode.toBuffer(checkinUrl(base, r.id), { width: 400, margin: 2 });
+  const card = await cardFor(r, checkinUrl(base, r.id));
   const agenda = CONFIG.AGENDA_URL ? `<p>Agenda: <a href="${esc(CONFIG.AGENDA_URL)}">${esc(CONFIG.AGENDA_URL)}</a></p>` : '';
   const html = emailShell('ការចុះឈ្មោះត្រូវបានអនុម័ត ✓', 'Registration approved', `
     <p>ជម្រាបសួរ / Dear <b>${esc(r.name_kh)} (${esc(r.name_latin)})</b>,</p>
-    <p>ការចុះឈ្មោះរបស់លោកអ្នកត្រូវបានអនុម័ត។ សូមបង្ហាញ QR កូដខាងក្រោមនៅតុចុះឈ្មោះ ពេលមកដល់ ទាំងថ្ងៃទី២២ និងថ្ងៃទី២៣។<br>
-       <span style="color:#5A6B82">Your registration is approved. Please show the QR code below at the registration desk when you arrive, on <b>both days</b>.</span></p>
+    <p>ការចុះឈ្មោះរបស់លោកអ្នកត្រូវបានអនុម័ត។ សូមបង្ហាញប័ណ្ណ QR ខាងក្រោម (ឬឯកសារភ្ជាប់) នៅតុចុះឈ្មោះ ពេលមកដល់ ទាំងថ្ងៃទី២២ និងថ្ងៃទី២៣។<br>
+       <span style="color:#5A6B82">Your registration is approved. Please show the pass below (also attached) at the registration desk when you arrive, on <b>both days</b>.</span></p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:10px 0 4px">
-      <div style="display:inline-block;border:1px solid #E1E8F2;border-radius:12px;padding:12px;background:#fff">
-        <img src="cid:qr" width="220" height="220" alt="QR ${r.id}" style="display:block">
-      </div>
-      <div style="font-size:22px;font-weight:bold;letter-spacing:3px;color:#0B4A9E;margin-top:8px">${r.id}</div>
+      <img src="{{CARD}}" width="320" height="462" alt="Workshop pass ${r.id}" style="display:block;border-radius:10px;max-width:100%;height:auto">
+      <div style="font-size:20px;font-weight:bold;letter-spacing:3px;color:#0B4A9E;margin-top:8px">${r.id}</div>
     </td></tr></table>
     ${eventBlock()}
     <p style="text-align:center">${btn(ticketUrl(base, r.id), 'បើកសំបុត្រ / Open my pass')}</p>${agenda}
     <p style="color:#5A6B82;font-size:14px">☎️ ក្រុមការងារនឹងទាក់ទងលោកអ្នក ១សប្ដាហ៍មុនកម្មវិធី។ / Our team will contact you one week before the event.</p>`);
-  await mailer.sendMail({
-    from: { name: 'Luang Mè Hospital', address: ENV.SMTP_FROM || ENV.SMTP_USER },
-    replyTo: CONFIG.CONTACT_EMAIL,
-    to: r.email,
-    subject: `Your workshop QR code / QR កូដសម្រាប់ចូលរួម – ${r.id}`,
-    html,
-    attachments: [{ filename: r.id + '.png', content: qr, cid: 'qr' }, LOGO_ATTACHMENT]
-  });
+  await deliver({ to: r.email, subject: `Your workshop pass (QR) / ប័ណ្ណចូលរួម QR – ${r.id}`, html, base, id: r.id, card });
   db.prepare('UPDATE registrations SET email_sent=? WHERE id=?').run(now(), r.id);
   return true;
 }
@@ -526,6 +562,21 @@ app.get('/', (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (file === 'Checkin' || file === 'Admin') res.set('X-Robots-Tag', 'noindex');
   res.type('html').send(html);
+});
+
+// Participant pass (card design + QR + name). Used on the pass page and in emails. Approved only.
+app.get('/card/:id.jpg', async (req, res) => {
+  const r = getRow(req.params.id);
+  if (!r || r.status !== 'approved') return res.status(404).send('Not found');
+  try {
+    const buf = await cardFor(r, checkinUrl(baseUrl(req), r.id));
+    res.set('Cache-Control', 'private, no-cache');
+    if (req.query.download) res.attachment('Workshop-pass-' + r.id + '.jpg');
+    res.type('jpeg').send(buf);
+  } catch (e) {
+    console.error('card', e);
+    res.status(500).send('Could not make the pass');
+  }
 });
 
 app.get('/healthz', (req, res) => res.send('ok'));

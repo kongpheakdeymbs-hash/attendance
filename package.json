@@ -4,14 +4,19 @@
   "private": true,
   "description": "Registration + QR attendance (check-in/check-out) for the Luang Mè Hospital Live Surgical Workshop 2027",
   "main": "server.js",
-  "scripts": { "start": "node --env-file-if-exists=.env server.js" },
-  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
     "better-sqlite3": "^13.2.0",
     "express": "^5.1.0",
     "html5-qrcode": "2.3.8",
     "nodemailer": "^10.6.6",
     "qrcode": "^1.5.4",
-    "qrcode-generator": "1.4.4"
+    "qrcode-generator": "1.4.4",
+    "sharp": "^0.35.6"
   }
 }
