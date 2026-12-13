@@ -71,7 +71,6 @@ CREATE TABLE IF NOT EXISTS registrations (
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 INSERT OR IGNORE INTO settings VALUES ('reg_open', 'true');
-INSERT OR IGNORE INTO settings VALUES ('auto_email', 'false');
 `);
 // Approval columns (added safely to older databases too).
 {
@@ -95,7 +94,6 @@ const EXPORT_COLS = [
   ['Email sent', 'email_sent']
 ];
 
-const isAutoEmail = () => db.prepare("SELECT value FROM settings WHERE key='auto_email'").get().value === 'true';
 const isRegOpen = () => db.prepare("SELECT value FROM settings WHERE key='reg_open'").get().value !== 'false';
 
 // ------------------------------------------------------------- helpers
@@ -487,7 +485,6 @@ API.adminData = ([pin]) => {
     rows: rows.map(r => EXPORT_COLS.map(c => r[c[1]] ?? '')),
     regOpen: isRegOpen(),
     emailOn: !!mailer,
-    autoEmail: isAutoEmail(),
     emailMode: mailer ? MAIL_PROVIDER + ' (from ' + MAIL_FROM + ')' : '',
     emailWarn: MAIL_WARN,
     today: today()
@@ -513,7 +510,7 @@ API.resendTicket = async ([pin, id], req) => {
   }
 };
 
-/** status: 'approved' | 'rejected' | 'pending'. ids: one ID or a list. Approval emails the QR. */
+/** status: 'approved' | 'rejected' | 'pending'. ids: one ID or a list. No email is sent here: use sendCards. */
 API.setStatus = ([pin, ids, status, staff], req) => {
   checkPin(pin);
   if (!STATUS_LABEL[status]) throw new UserError('Bad status');
@@ -523,9 +520,7 @@ API.setStatus = ([pin, ids, status, staff], req) => {
   const at = now(), by = clean(staff, 60) || 'admin';
   const changed = [];
   db.transaction(() => { for (const id of ids) if (upd.run(status, at, by, id, status).changes) changed.push(id); })();
-  const auto = status === 'approved' && mailer && isAutoEmail();
-  if (auto) changed.forEach(id => queueTicket(id, base));
-  return { changed: changed.length, emailsQueued: auto ? changed.length : 0 };
+  return { changed: changed.length };
 };
 
 /** Sends a test email with a sample pass, so admins can check the email setup. */
@@ -543,13 +538,6 @@ API.testEmail = async ([pin, to], req) => {
         <p style="text-align:center"><img src="{{CARD}}" width="320" height="462" alt="Sample pass" style="display:block;margin:0 auto;border-radius:10px;max-width:100%;height:auto"></p>`) });
   } catch (e) { throw new UserError('Email failed: ' + e.message); }
   return { ok: true, mode: MAIL_PROVIDER };
-};
-
-/** On/off: email the QR card automatically when someone is approved. */
-API.setAutoEmail = ([pin, on]) => {
-  checkPin(pin);
-  db.prepare("UPDATE settings SET value=? WHERE key='auto_email'").run(on ? 'true' : 'false');
-  return !!on;
 };
 
 /** Email the QR card now to the given approved people (sent one by one in the background). */

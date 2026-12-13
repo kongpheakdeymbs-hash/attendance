@@ -62,7 +62,6 @@
         <span id="mailState" style="font-weight:600"></span>
         <input type="email" id="testTo" placeholder="your email for a test" style="max-width:280px">
         <button class="secondary" id="testBtn" onclick="testEmail()">✉ Send test email</button>
-        <button class="secondary" id="autoBtn" onclick="toggleAuto()"></button>
       </div>
       <div id="testMsg" class="note" style="margin:8px 0 0"></div>
     </div>
@@ -168,7 +167,6 @@
     // email status
     $('mailState').textContent = D.emailOn ? '✉ Email is ON: ' + D.emailMode : '✉ Email is OFF' + (D.emailWarn ? ': ' + D.emailWarn : ' (set GMAIL_SCRIPT_URL and GMAIL_SCRIPT_SECRET in Railway)');
     $('mailState').style.color = D.emailOn ? '#0F6640' : '#B42318';
-    $('autoBtn').textContent = D.autoEmail ? '⚡ Auto-send on approve: ON – click to turn off' : '✋ Auto-send on approve: OFF – click to turn on';
     var queued = D.rows.some(function (r) { return r[idx['Email sent']] === 'QUEUED'; });
     clearTimeout(window._qt); if (queued) window._qt = setTimeout(load, 4000);
     // registration toggle
@@ -226,8 +224,7 @@
   function setStatus(ids, status) {
     $('bulkMsg').textContent = 'Saving...';
     google.script.run.withSuccessHandler(function (res) {
-      $('bulkMsg').textContent = (status === 'approved' ? 'Approved ' : 'Rejected ') + res.changed +
-        (res.emailsQueued ? ' – sending ' + res.emailsQueued + ' QR email(s) in the background' : '');
+      $('bulkMsg').textContent = (status === 'approved' ? 'Approved ' : 'Rejected ') + res.changed;
       SEL = {}; load();
     }).withFailureHandler(function (e) { $('bulkMsg').textContent = e.message; }).setStatus(PIN, ids, status, STAFF);
   }
@@ -235,14 +232,10 @@
     var ids = Object.keys(SEL);
     if (!ids.length) { $('bulkMsg').textContent = 'Tick some rows first.'; return; }
     if (!confirm((status === 'approved' ? 'Approve ' : 'Reject ') + ids.length + ' registration(s)?' +
-      (status === 'approved' && D.emailOn && D.autoEmail ? ' Each will receive their QR card by email.' : ''))) return;
+      (status === 'approved' && D.emailOn ? ' (No email is sent. Use "Send QR card" when ready.)' : ''))) return;
     setStatus(ids, status);
   }
 
-  function toggleAuto() {
-    google.script.run.withSuccessHandler(function (on) { D.autoEmail = on; render(); })
-      .withFailureHandler(function (e) { window.alert(e.message); }).setAutoEmail(PIN, !D.autoEmail);
-  }
   function selectUnsentShown() {
     filtered().forEach(function (r) { var v = r[idx['Email sent']]; if (r[idx['Status']] === 'approved' && (!v || v.indexOf('FAILED') === 0)) SEL[r[idx['ID']]] = 1; });
     render();

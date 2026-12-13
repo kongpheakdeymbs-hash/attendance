@@ -31,7 +31,7 @@ You don't need to set `PORT` or `DATA_DIR`.
 
 ## 5. Check it
 - `https://YOUR-DOMAIN/` shows the registration form. Register yourself as a test.
-- `https://YOUR-DOMAIN/?page=admin` → enter the PIN → approve yourself. You should receive the QR email.
+- `https://YOUR-DOMAIN/?page=admin` → enter the PIN → approve yourself, then click **✉ Send QR card** on your row. You should receive the QR card email.
 - `https://YOUR-DOMAIN/?page=checkin` → scan the QR from your phone.
 - Delete your test row in Admin, then share the form link on Facebook.
 
@@ -41,7 +41,7 @@ Push to the `main` branch on GitHub, and Railway redeploys by itself. The data o
 ## Backup
 In Admin, use **Download all (CSV/Excel)**. Do it before the event and after each day.
 
-## Email: QR pass sent automatically on approval
+## Email: sending the QR card
 
 Railway blocks SMTP (Gmail) on the Free, Trial and Hobby plans (<https://docs.railway.com/networking/outbound-networking>),
 so the app sends through a small Google Apps Script that runs in the hospital Gmail account.
@@ -55,7 +55,7 @@ so the app sends through a small Google Apps Script that runs in the hospital Gm
 6. In Railway → Variables add `GMAIL_SCRIPT_URL` (the URL) and `GMAIL_SCRIPT_SECRET` (the secret word). Delete `BREVO_API_KEY` if it is there. Click **Deploy**.
 7. Deploy Logs should say `Email: sending with gmail-script from luangme.hospital@gmail.com`.
 
-When you approve someone in Admin, they get an email from the hospital Gmail with their pass (the event card with their QR code and name), also attached as a JPG.
+Approving does not send email. In Admin, click **✉ Send QR card** on a row, or tick people and click **✉ Send QR card to selected**. They get an email from the hospital Gmail with their pass (the event card with their QR code and name), also attached as a JPG.
 A free Gmail account can send to about **100 people a day** this way, so the "registration received" email is switched off to save the quota
 (the form already shows the status link). If more than 100 are approved in one day, the rest show **FAILED** in Admin: press **Resend QR** for them the next day.
 If you change the script later, use **Deploy → Manage deployments → Edit → New version** so the URL stays the same.

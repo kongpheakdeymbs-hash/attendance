@@ -20,11 +20,11 @@ It is one small Node.js website with one SQLite database file. There is nothing 
 - **Duplicates:** the same email or phone can't register twice. `+855 12…` and `012…` count as the same phone.
 - **Approval before QR:** new registrations are **⏳ Pending**. The person sees "waiting for approval", gets a registration number and a status link, and receives a "registration received" email. **They get no QR yet.**
   - In Admin you **✔ Approve** or **✖ Reject**, either one by one or by ticking rows and using **Approve selected**. Use **Select all pending shown** to approve everyone in a filter at once.
-  - When approved, the person is emailed their **QR code**. The emails go out in the background, about one every 1.5 seconds, so approving 200 people takes about 5 minutes to send. Their status link also starts showing the QR.
+  - When approved, their status link starts showing the QR card. Approving sends **no email**: when you're ready, use **✉ Send QR card** (one person) or **✉ Send QR card to selected** in Admin. Emails go out in the background, about one every 1.5 seconds.
   - When rejected, no email is sent. Their status link says "not approved, please call 085 222 565". You can still approve them later.
   - At the door, a pending or rejected person **cannot be checked in**. Staff see ⛔ and an **"Approve now & check in"** button for walk-ins you decide to accept.
 - **Check-in for each day:** staff choose Day 1 or Day 2, which is picked automatically on 22/23 Jan, then scan. The check-in time is recorded in Cambodia time, along with the staff name.
-- **Admin:** totals (registered, pending / approved / rejected, checked in on each day, attended both days, by position), search and filters (for example "attended Day 1 only" or "attended both days"), CSV download that opens in Excel with Khmer intact, close/open registration, resend email, and delete.
+- **Admin:** totals (registered, pending / approved / rejected, checked in on each day, attended both days, by position), search and filters (for example "attended Day 1 only" or "attended both days"), CSV download that opens in Excel with Khmer intact, close/open registration, send QR card (one or selected), test email, and delete.
 
 ## Run it on your computer (to try it)
 
