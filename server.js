@@ -176,6 +176,10 @@ if (GSCRIPT_URL && !ENV.GMAIL_SCRIPT_SECRET) console.warn('GMAIL_SCRIPT_URL is s
 // A Brevo key is ~90 characters; ignore a half-pasted one such as "xkeysib-".
 const BREVO_OK = (ENV.BREVO_API_KEY || '').trim().length > 30;
 if (ENV.BREVO_API_KEY && !BREVO_OK) console.warn('BREVO_API_KEY ignored: it looks incomplete.');
+const MAIL_WARN = [
+  ENV.GMAIL_SCRIPT_URL && !GSCRIPT_URL ? 'GMAIL_SCRIPT_URL must start with https://script.google.com/ (no quotes or spaces).' : '',
+  GSCRIPT_URL && !ENV.GMAIL_SCRIPT_SECRET ? 'GMAIL_SCRIPT_SECRET is missing.' : ''
+].filter(Boolean).join(' ');
 const MAIL_PROVIDER = GSCRIPT_URL && ENV.GMAIL_SCRIPT_SECRET ? 'gmail-script' : BREVO_OK ? 'brevo' : ENV.RESEND_API_KEY ? 'resend' : smtp ? 'smtp' : '';
 const mailer = !!MAIL_PROVIDER;
 console.log(mailer ? 'Email: sending with ' + MAIL_PROVIDER + ' from ' + MAIL_FROM
@@ -312,7 +316,7 @@ async function drainMail() {
     if (!r || r.status !== 'approved') continue;
     try { await sendTicket(r, base); } catch (e) {
       console.error('mail', id, e.message);
-      db.prepare("UPDATE registrations SET email_sent='FAILED' WHERE id=?").run(id);
+      db.prepare('UPDATE registrations SET email_sent=? WHERE id=?').run(('FAILED: ' + e.message).slice(0, 300), id);
     }
     await new Promise(res => setTimeout(res, 1500)); // stay well under provider rate limits
   }
@@ -481,6 +485,8 @@ API.adminData = ([pin]) => {
     rows: rows.map(r => EXPORT_COLS.map(c => r[c[1]] ?? '')),
     regOpen: isRegOpen(),
     emailOn: !!mailer,
+    emailMode: mailer ? MAIL_PROVIDER + ' (from ' + MAIL_FROM + ')' : '',
+    emailWarn: MAIL_WARN,
     today: today()
   };
 };
@@ -499,7 +505,7 @@ API.resendTicket = async ([pin, id], req) => {
   if (r.status !== 'approved') throw new UserError('Approve this person first');
   try { return await sendTicket(r, baseUrl(req)); } catch (e) {
     console.error('mail', e.message);
-    db.prepare("UPDATE registrations SET email_sent='FAILED' WHERE id=?").run(r.id);
+    db.prepare('UPDATE registrations SET email_sent=? WHERE id=?').run(('FAILED: ' + e.message).slice(0, 300), r.id);
     throw new UserError('Email failed / ផ្ញើអ៊ីមែលមិនបាន: ' + e.message);
   }
 };
@@ -516,6 +522,23 @@ API.setStatus = ([pin, ids, status, staff], req) => {
   db.transaction(() => { for (const id of ids) if (upd.run(status, at, by, id, status).changes) changed.push(id); })();
   if (status === 'approved') changed.forEach(id => queueTicket(id, base));
   return { changed: changed.length, emailsQueued: status === 'approved' && mailer ? changed.length : 0 };
+};
+
+/** Sends a test email with a sample pass, so admins can check the email setup. */
+API.testEmail = async ([pin, to], req) => {
+  checkPin(pin);
+  to = normEmail(to);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new UserError('Type a valid email address');
+  if (!mailer) throw new UserError('Email is OFF on the server. ' + (MAIL_WARN || 'Set GMAIL_SCRIPT_URL and GMAIL_SCRIPT_SECRET in Railway, then Deploy.'));
+  const base = baseUrl(req);
+  const sample = { id: 'LM27-TEST00', name_kh: 'ឈ្មោះ សាកល្បង', name_latin: 'TEST NAME' };
+  const card = await cardFor(sample, checkinUrl(base, sample.id));
+  try {
+    await deliver({ to, subject: 'Test email / អ៊ីមែលសាកល្បង – workshop pass', base, id: sample.id, card,
+      html: emailShell('អ៊ីមែលសាកល្បង', 'Test email', `<p>If you can see this email and the pass below, approval emails work. ✓</p>
+        <p style="text-align:center"><img src="{{CARD}}" width="320" height="462" alt="Sample pass" style="display:block;margin:0 auto;border-radius:10px;max-width:100%;height:auto"></p>`) });
+  } catch (e) { throw new UserError('Email failed: ' + e.message); }
+  return { ok: true, mode: MAIL_PROVIDER };
 };
 
 API.deleteRegistration = ([pin, id]) => {

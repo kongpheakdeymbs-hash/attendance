@@ -55,6 +55,15 @@
         registration form <a href="<?= appUrl ?>"><?= appUrl ?></a> · staff check-in <a href="<?= appUrl ?>?page=checkin"><?= appUrl ?>?page=checkin</a></p>
     </div>
 
+    <div class="card" id="mailBox">
+      <div class="row" style="align-items:center">
+        <span id="mailState" style="font-weight:600"></span>
+        <input type="email" id="testTo" placeholder="your email for a test" style="max-width:280px">
+        <button class="secondary" id="testBtn" onclick="testEmail()">✉ Send test email</button>
+      </div>
+      <div id="testMsg" class="note" style="margin:8px 0 0"></div>
+    </div>
+
     <div class="tablewrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
   </div>
 </div>
@@ -64,7 +73,7 @@
   var STAFF = (function () { try { return localStorage.getItem('lm_staff') || 'admin'; } catch (e) { return 'admin'; } })();
   var SHOW = ['Status', 'ID', 'Registered at', 'Name (Khmer)', 'Name (Latin)', 'Gender', 'Phone', 'Email', 'Position',
     'University / Institute', 'Year of study', 'Specialty', 'Workplace', 'Public / Private', 'Role',
-    'Day 1 check-in', 'Day 2 check-in'];
+    'Day 1 check-in', 'Day 2 check-in', 'Email sent'];
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function store(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
@@ -84,6 +93,16 @@
   }
   function load() {
     google.script.run.withSuccessHandler(function (d) { D = d; render(); }).withFailureHandler(function (e) { alertBox(e.message); }).adminData(PIN);
+  }
+  function testEmail() {
+    var to = $('testTo').value.trim(); if (!to) { $('testTo').focus(); return; }
+    $('testBtn').disabled = true; $('testMsg').textContent = 'Sending…'; $('testMsg').style.color = '';
+    google.script.run.withSuccessHandler(function () {
+      $('testBtn').disabled = false; $('testMsg').style.color = '#0F6640';
+      $('testMsg').textContent = '✓ Sent. Check the inbox (and Spam) of ' + to + '.';
+    }).withFailureHandler(function (e) {
+      $('testBtn').disabled = false; $('testMsg').style.color = '#B42318'; $('testMsg').textContent = '✖ ' + e.message;
+    }).testEmail(PIN, to);
   }
   function alertBox(t) { $('stats').innerHTML = ''; $('stats').appendChild(el('div', 'alert err', t)); }
 
@@ -143,6 +162,9 @@
     while (sel.options.length > 1) sel.remove(1);
     Object.keys(byPos).sort().forEach(function (p) { var o = el('option', '', p); o.value = p; sel.appendChild(o); });
     sel.value = cur;
+    // email status
+    $('mailState').textContent = D.emailOn ? '✉ Email is ON: ' + D.emailMode : '✉ Email is OFF' + (D.emailWarn ? ': ' + D.emailWarn : ' (set GMAIL_SCRIPT_URL and GMAIL_SCRIPT_SECRET in Railway)');
+    $('mailState').style.color = D.emailOn ? '#0F6640' : '#B42318';
     // registration toggle
     $('regBtn').textContent = D.regOpen ? '🔓 Registration OPEN – click to close' : '🔒 Registration CLOSED – click to open';
     // table
@@ -158,6 +180,11 @@
         var v = r[idx[h]], td = el('td');
         if (h === 'Status') td.appendChild(el('span', 'pill ' + (v === 'approved' ? 'yes' : v),
           v === 'approved' ? '✅ Approved' : v === 'rejected' ? '⛔ Rejected' : '⏳ Pending'));
+        else if (h === 'Email sent') {
+          if (!v) td.textContent = status === 'approved' ? (D.emailOn ? 'sending…' : '—') : '';
+          else if (v.indexOf('FAILED') === 0) { var f = el('span', 'pill no', '✖ Failed'); f.title = v; f.style.color = '#B42318'; td.appendChild(f); td.appendChild(el('div', 'note', v.slice(8, 120))); }
+          else td.appendChild(el('span', 'pill yes', '✓ ' + v.slice(5, 16)));
+        }
         else if (h.indexOf('check-') > 0) td.appendChild(el('span', 'pill ' + (v ? 'yes' : 'no'), v ? '✓ ' + v.slice(11, 16) : '—'));
         else td.textContent = v;
         tr.appendChild(td);
@@ -171,7 +198,7 @@
       b.onclick = function () {
         b.disabled = true;
         google.script.run.withSuccessHandler(function () { b.textContent = 'Sent ✓'; })
-          .withFailureHandler(function (e) { b.disabled = false; b.textContent = 'Failed'; }).resendTicket(PIN, r[idx['ID']]);
+          .withFailureHandler(function (e) { b.disabled = false; b.textContent = 'Failed'; b.title = e.message; window.alert(e.message); }).resendTicket(PIN, r[idx['ID']]);
       };
       var del = el('button', 'secondary', 'Delete'); del.style.cssText = 'padding:5px 9px;font-size:12px;margin-left:4px;color:#c5221f';
       del.onclick = function () {
