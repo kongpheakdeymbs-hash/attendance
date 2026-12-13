@@ -18,8 +18,8 @@ Without the volume, every redeploy deletes the database.
 |---|---|
 | `STAFF_PIN` | a 6+ digit PIN for staff/admin, e.g. `582917` |
 | `PUBLIC_URL` | your public address from step 4, e.g. `https://attendance-production.up.railway.app` (no trailing slash) |
-| `BREVO_API_KEY` | Brevo API key, for emailing the QR pass on approval (see "Email" below) |
-| `MAIL_FROM` | `luangme.hospital@gmail.com` (must be a verified sender in Brevo) |
+| `GMAIL_SCRIPT_URL` | the Web app URL of the Google Apps Script mail sender (see "Email" below) |
+| `GMAIL_SCRIPT_SECRET` | the same secret word you typed in the script |
 | `AGENDA_URL` | optional: agenda link |
 
 You don't need to set `PORT` or `DATA_DIR`.
@@ -43,14 +43,21 @@ In Admin, use **Download all (CSV/Excel)**. Do it before the event and after eac
 
 ## Email: QR pass sent automatically on approval
 
-Railway blocks SMTP (Gmail) on the Free, Trial and Hobby plans, so the app sends through Brevo's HTTPS API instead
-(free, 300 emails a day). See <https://docs.railway.com/networking/outbound-networking>.
+Railway blocks SMTP (Gmail) on the Free, Trial and Hobby plans (<https://docs.railway.com/networking/outbound-networking>),
+so the app sends through a small Google Apps Script that runs in the hospital Gmail account.
 
-1. Create a free account at <https://www.brevo.com>.
-2. **Senders, Domains & Dedicated IPs → Senders → Add a sender**: `luangme.hospital@gmail.com`, then click the link Brevo emails you.
-3. **SMTP & API → API Keys → Generate a new API key**. Copy it.
-4. In Railway → Variables, add `BREVO_API_KEY` (the key) and `MAIL_FROM=luangme.hospital@gmail.com`, and make sure `PUBLIC_URL` is set. Click **Deploy** in the "Apply changes" bar.
-5. Deploy Logs should say `Email: sending with brevo from luangme.hospital@gmail.com`.
+1. Sign in to Google as `luangme.hospital@gmail.com` and open <https://script.google.com>. Click **New project**.
+2. Delete what is in `Code.gs` and paste all of [`apps-script/GmailSender.gs`](apps-script/GmailSender.gs).
+3. On the line `const SECRET = 'CHANGE-ME';` replace `CHANGE-ME` with your own secret word (letters and numbers, 12+ characters). Click **Save**.
+4. In the function menu at the top, pick `testSend` and click **Run**. Allow the permissions
+   (if Google says "Google hasn't verified this app", click **Advanced → Go to … (unsafe)**: it is your own script). You get a test email.
+5. **Deploy → New deployment →** gear icon **→ Web app**. Execute as: **Me**. Who has access: **Anyone**. **Deploy**, then copy the **Web app URL**.
+6. In Railway → Variables add `GMAIL_SCRIPT_URL` (the URL) and `GMAIL_SCRIPT_SECRET` (the secret word). Delete `BREVO_API_KEY` if it is there. Click **Deploy**.
+7. Deploy Logs should say `Email: sending with gmail-script from luangme.hospital@gmail.com`.
 
-When you approve someone in Admin, they get an email with their pass (the event card with their QR code and name), also attached as a JPG.
-Alternatives: `RESEND_API_KEY` (needs your own domain), or `SMTP_USER`/`SMTP_PASS` with a Gmail App Password on Railway Pro.
+When you approve someone in Admin, they get an email from the hospital Gmail with their pass (the event card with their QR code and name), also attached as a JPG.
+A free Gmail account can send to about **100 people a day** this way, so the "registration received" email is switched off to save the quota
+(the form already shows the status link). If more than 100 are approved in one day, the rest show **FAILED** in Admin: press **Resend QR** for them the next day.
+If you change the script later, use **Deploy → Manage deployments → Edit → New version** so the URL stays the same.
+
+Other options: `BREVO_API_KEY` (+ `MAIL_FROM`), `RESEND_API_KEY` (needs your own domain), or `SMTP_USER`/`SMTP_PASS` on Railway Pro.

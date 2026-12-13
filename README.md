@@ -71,7 +71,7 @@ Full steps are in [RAILWAY.md](RAILWAY.md). In short:
 
 1. In Railway, choose **New Project → Deploy from GitHub repo** and pick this repo. It builds with the `Dockerfile` (see `railway.json`).
 2. Add a **Volume** to the service, mounted at **`/data`**. This keeps the database between deploys.
-3. Under **Variables**, set `STAFF_PIN`, `PUBLIC_URL` and the email values (`BREVO_API_KEY` + `MAIL_FROM` on Railway, see RAILWAY.md). Railway sets `PORT` itself, and `DATA_DIR` is already `/data`.
+3. Under **Variables**, set `STAFF_PIN`, `PUBLIC_URL` and the email values (`GMAIL_SCRIPT_URL` + `GMAIL_SCRIPT_SECRET` on Railway, see RAILWAY.md). Railway sets `PORT` itself, and `DATA_DIR` is already `/data`.
 4. Under **Settings → Networking**, click **Generate Domain**, then put that address in `PUBLIC_URL`.
 
 ### Option C: Render
@@ -80,7 +80,7 @@ Create a **Web Service** from the repo, using Docker. Choose a paid instance typ
 
 ## Email (optional, recommended)
 
-On Railway (Free/Hobby), use Brevo: see **RAILWAY.md → Email**. Approved people get their pass (event card + QR + name) automatically.
+On Railway (Free/Hobby), send from the hospital Gmail through Google Apps Script: see **RAILWAY.md → Email**. Approved people get their pass (event card + QR + name) automatically.
 
 On a server that allows SMTP, you can use the hospital Gmail with an **App Password**:
 

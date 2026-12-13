@@ -156,7 +156,9 @@ function summary(r) {
 }
 
 // ------------------------------------------------------------- email (optional)
-// Three ways to send, first one configured wins:
+// Ways to send, first one configured wins:
+//   GMAIL_SCRIPT_URL + GMAIL_SCRIPT_SECRET – the hospital Gmail, through the Google Apps Script
+//                    in apps-script/GmailSender.gs (free, works on every Railway plan, ~100 emails/day)
 //   BREVO_API_KEY  – Brevo HTTPS API (works on every Railway plan; free 300 emails/day)
 //   RESEND_API_KEY – Resend HTTPS API (needs your own verified domain)
 //   SMTP_USER/PASS – SMTP, e.g. Gmail app password (Railway allows SMTP only on Pro plan)
@@ -168,10 +170,19 @@ const smtp = ENV.SMTP_USER && ENV.SMTP_PASS ? nodemailer.createTransport({
   secure: Number(ENV.SMTP_PORT || 465) === 465,
   auth: { user: ENV.SMTP_USER, pass: ENV.SMTP_PASS }
 }) : null;
-const MAIL_PROVIDER = ENV.BREVO_API_KEY ? 'brevo' : ENV.RESEND_API_KEY ? 'resend' : smtp ? 'smtp' : '';
+const GSCRIPT_URL = /^https:\/\/script\.google(usercontent)?\.com\//.test(ENV.GMAIL_SCRIPT_URL || '') ? ENV.GMAIL_SCRIPT_URL.trim() : '';
+if (ENV.GMAIL_SCRIPT_URL && !GSCRIPT_URL) console.warn('GMAIL_SCRIPT_URL ignored: it should start with https://script.google.com/');
+if (GSCRIPT_URL && !ENV.GMAIL_SCRIPT_SECRET) console.warn('GMAIL_SCRIPT_URL is set but GMAIL_SCRIPT_SECRET is missing.');
+// A Brevo key is ~90 characters; ignore a half-pasted one such as "xkeysib-".
+const BREVO_OK = (ENV.BREVO_API_KEY || '').trim().length > 30;
+if (ENV.BREVO_API_KEY && !BREVO_OK) console.warn('BREVO_API_KEY ignored: it looks incomplete.');
+const MAIL_PROVIDER = GSCRIPT_URL && ENV.GMAIL_SCRIPT_SECRET ? 'gmail-script' : BREVO_OK ? 'brevo' : ENV.RESEND_API_KEY ? 'resend' : smtp ? 'smtp' : '';
 const mailer = !!MAIL_PROVIDER;
 console.log(mailer ? 'Email: sending with ' + MAIL_PROVIDER + ' from ' + MAIL_FROM
-  : 'Email is OFF (set BREVO_API_KEY, RESEND_API_KEY or SMTP_USER/SMTP_PASS). QR still shows on the status page.');
+  : 'Email is OFF (set GMAIL_SCRIPT_URL + GMAIL_SCRIPT_SECRET, BREVO_API_KEY, RESEND_API_KEY or SMTP_USER/SMTP_PASS). QR still shows on the status page.');
+// The "registration received" email. Off by default with the Gmail script, to save its daily quota
+// for the QR passes. Set SEND_RECEIVED_EMAIL=yes or =no to override.
+const SEND_RECEIVED = ENV.SEND_RECEIVED_EMAIL ? /^(1|yes|true|on)$/i.test(ENV.SEND_RECEIVED_EMAIL) : MAIL_PROVIDER !== 'gmail-script';
 
 /**
  * Send one email. html may use {{LOGO}} and {{CARD}} for images:
@@ -180,6 +191,23 @@ console.log(mailer ? 'Email: sending with ' + MAIL_PROVIDER + ' from ' + MAIL_FR
  */
 async function deliver({ to, subject, html, base, id, card }) {
   const files = card ? [{ filename: 'Workshop-pass-' + id + '.jpg', content: card }] : [];
+  if (MAIL_PROVIDER === 'gmail-script') {
+    const res = await fetch(GSCRIPT_URL, {
+      method: 'POST', redirect: 'follow',
+      headers: { 'content-type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        secret: ENV.GMAIL_SCRIPT_SECRET, to, subject, name: MAIL_NAME, replyTo: CONFIG.CONTACT_EMAIL,
+        html: html.split('{{LOGO}}').join('cid:logo').split('{{CARD}}').join('cid:card'),
+        inline: [{ cid: 'logo', name: 'logo.png', type: 'image/png', data: LOGO_B64 }]
+          .concat(card ? [{ cid: 'card', name: files[0].filename, type: 'image/jpeg', data: card.toString('base64') }] : []),
+        attachments: files.map(f => ({ name: f.filename, type: 'image/jpeg', data: f.content.toString('base64') }))
+      })
+    });
+    const txt = await res.text();
+    let out = null; try { out = JSON.parse(txt); } catch (e) { /* not JSON: probably a Google sign-in or error page */ }
+    if (!out || !out.ok) throw new Error('gmail-script: ' + (out ? out.error : res.status + ' ' + txt.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 200)));
+    return;
+  }
   if (MAIL_PROVIDER === 'smtp') {
     await smtp.sendMail({
       from: { name: MAIL_NAME, address: MAIL_FROM }, replyTo: CONFIG.CONTACT_EMAIL, to, subject,
@@ -219,6 +247,7 @@ const checkinUrl = (base, id) => `${base}/?page=checkin&id=${encodeURIComponent(
 const cardUrl = (base, id) => `${base}/card/${encodeURIComponent(id)}.jpg`;
 const ticketUrl = (base, id) => `${base}/?page=ticket&id=${encodeURIComponent(id)}`;
 
+const LOGO_B64 = fs.readFileSync(path.join(__dirname, 'public', 'logo-email.png')).toString('base64');
 const LOGO_ATTACHMENT = { filename: 'luangme-logo.png', path: path.join(__dirname, 'public', 'logo-email.png'), cid: 'logo' };
 function emailShell(titleKh, titleEn, inner) {
   return `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#F4F7FB">
@@ -254,7 +283,7 @@ const eventBlock = () => `
 const btn = (href, label) => `<a href="${href}" style="display:inline-block;background:#0B4A9E;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px">${label}</a>`;
 
 async function sendPendingEmail(r, base) {
-  if (!mailer) return false;
+  if (!mailer || !SEND_RECEIVED) return false;
   const html = emailShell('បានទទួលការចុះឈ្មោះ', 'Registration received', `
     <p>ជម្រាបសួរ / Dear <b>${esc(r.name_kh)} (${esc(r.name_latin)})</b>,</p>
     <p>យើងបានទទួលការចុះឈ្មោះរបស់លោកអ្នក ហើយកំពុងពិនិត្យ។ នៅពេលត្រូវបានអនុម័ត លោកអ្នកនឹងទទួលបាន QR កូដតាមអ៊ីមែល ដើម្បីចុះវត្តមាន។<br>
@@ -468,7 +497,11 @@ API.resendTicket = async ([pin, id], req) => {
   if (!r) throw new UserError('Not found');
   if (!mailer) throw new UserError('Email is not configured');
   if (r.status !== 'approved') throw new UserError('Approve this person first');
-  return sendTicket(r, baseUrl(req));
+  try { return await sendTicket(r, baseUrl(req)); } catch (e) {
+    console.error('mail', e.message);
+    db.prepare("UPDATE registrations SET email_sent='FAILED' WHERE id=?").run(r.id);
+    throw new UserError('Email failed / ផ្ញើអ៊ីមែលមិនបាន: ' + e.message);
+  }
 };
 
 /** status: 'approved' | 'rejected' | 'pending'. ids: one ID or a list. Approval emails the QR. */
