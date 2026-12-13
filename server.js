@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS registrations (
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 INSERT OR IGNORE INTO settings VALUES ('reg_open', 'true');
+INSERT OR IGNORE INTO settings VALUES ('auto_email', 'false');
 `);
 // Approval columns (added safely to older databases too).
 {
@@ -94,6 +95,7 @@ const EXPORT_COLS = [
   ['Email sent', 'email_sent']
 ];
 
+const isAutoEmail = () => db.prepare("SELECT value FROM settings WHERE key='auto_email'").get().value === 'true';
 const isRegOpen = () => db.prepare("SELECT value FROM settings WHERE key='reg_open'").get().value !== 'false';
 
 // ------------------------------------------------------------- helpers
@@ -485,6 +487,7 @@ API.adminData = ([pin]) => {
     rows: rows.map(r => EXPORT_COLS.map(c => r[c[1]] ?? '')),
     regOpen: isRegOpen(),
     emailOn: !!mailer,
+    autoEmail: isAutoEmail(),
     emailMode: mailer ? MAIL_PROVIDER + ' (from ' + MAIL_FROM + ')' : '',
     emailWarn: MAIL_WARN,
     today: today()
@@ -520,8 +523,9 @@ API.setStatus = ([pin, ids, status, staff], req) => {
   const at = now(), by = clean(staff, 60) || 'admin';
   const changed = [];
   db.transaction(() => { for (const id of ids) if (upd.run(status, at, by, id, status).changes) changed.push(id); })();
-  if (status === 'approved') changed.forEach(id => queueTicket(id, base));
-  return { changed: changed.length, emailsQueued: status === 'approved' && mailer ? changed.length : 0 };
+  const auto = status === 'approved' && mailer && isAutoEmail();
+  if (auto) changed.forEach(id => queueTicket(id, base));
+  return { changed: changed.length, emailsQueued: auto ? changed.length : 0 };
 };
 
 /** Sends a test email with a sample pass, so admins can check the email setup. */
@@ -539,6 +543,28 @@ API.testEmail = async ([pin, to], req) => {
         <p style="text-align:center"><img src="{{CARD}}" width="320" height="462" alt="Sample pass" style="display:block;margin:0 auto;border-radius:10px;max-width:100%;height:auto"></p>`) });
   } catch (e) { throw new UserError('Email failed: ' + e.message); }
   return { ok: true, mode: MAIL_PROVIDER };
+};
+
+/** On/off: email the QR card automatically when someone is approved. */
+API.setAutoEmail = ([pin, on]) => {
+  checkPin(pin);
+  db.prepare("UPDATE settings SET value=? WHERE key='auto_email'").run(on ? 'true' : 'false');
+  return !!on;
+};
+
+/** Email the QR card now to the given approved people (sent one by one in the background). */
+API.sendCards = ([pin, ids], req) => {
+  checkPin(pin);
+  if (!mailer) throw new UserError('Email is OFF on the server. ' + (MAIL_WARN || 'Set GMAIL_SCRIPT_URL and GMAIL_SCRIPT_SECRET in Railway, then Deploy.'));
+  ids = (Array.isArray(ids) ? ids : [ids]).map(extractId).slice(0, 1000);
+  const base = baseUrl(req), mark = db.prepare("UPDATE registrations SET email_sent='QUEUED' WHERE id=?");
+  let queued = 0, skipped = 0;
+  for (const id of ids) {
+    const r = getRow(id);
+    if (!r || r.status !== 'approved' || mailQueue.some(q => q.id === r.id)) { skipped++; continue; }
+    mark.run(r.id); queueTicket(r.id, base); queued++;
+  }
+  return { queued, skipped };
 };
 
 API.deleteRegistration = ([pin, id]) => {

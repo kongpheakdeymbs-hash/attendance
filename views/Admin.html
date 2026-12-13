@@ -42,6 +42,8 @@
         <button class="success" onclick="bulk('approved')">✔ Approve selected (<span id="selN">0</span>)</button>
         <button class="danger" onclick="bulk('rejected')">✖ Reject selected</button>
         <button class="secondary" onclick="selectPendingShown()">☑ Select all pending shown</button>
+        <button onclick="sendSelected()">✉ Send QR card to selected</button>
+        <button class="secondary" onclick="selectUnsentShown()">☑ Select approved, not yet sent</button>
         <span class="note" id="bulkMsg"></span>
       </div>
       <div class="row" style="margin-top:10px">
@@ -60,6 +62,7 @@
         <span id="mailState" style="font-weight:600"></span>
         <input type="email" id="testTo" placeholder="your email for a test" style="max-width:280px">
         <button class="secondary" id="testBtn" onclick="testEmail()">✉ Send test email</button>
+        <button class="secondary" id="autoBtn" onclick="toggleAuto()"></button>
       </div>
       <div id="testMsg" class="note" style="margin:8px 0 0"></div>
     </div>
@@ -165,6 +168,9 @@
     // email status
     $('mailState').textContent = D.emailOn ? '✉ Email is ON: ' + D.emailMode : '✉ Email is OFF' + (D.emailWarn ? ': ' + D.emailWarn : ' (set GMAIL_SCRIPT_URL and GMAIL_SCRIPT_SECRET in Railway)');
     $('mailState').style.color = D.emailOn ? '#0F6640' : '#B42318';
+    $('autoBtn').textContent = D.autoEmail ? '⚡ Auto-send on approve: ON – click to turn off' : '✋ Auto-send on approve: OFF – click to turn on';
+    var queued = D.rows.some(function (r) { return r[idx['Email sent']] === 'QUEUED'; });
+    clearTimeout(window._qt); if (queued) window._qt = setTimeout(load, 4000);
     // registration toggle
     $('regBtn').textContent = D.regOpen ? '🔓 Registration OPEN – click to close' : '🔒 Registration CLOSED – click to open';
     // table
@@ -181,7 +187,8 @@
         if (h === 'Status') td.appendChild(el('span', 'pill ' + (v === 'approved' ? 'yes' : v),
           v === 'approved' ? '✅ Approved' : v === 'rejected' ? '⛔ Rejected' : '⏳ Pending'));
         else if (h === 'Email sent') {
-          if (!v) td.textContent = status === 'approved' ? (D.emailOn ? 'sending…' : '—') : '';
+          if (!v) td.textContent = status === 'approved' ? 'Not sent' : '';
+          else if (v === 'QUEUED') td.appendChild(el('span', 'pill', '⏳ Sending…'));
           else if (v.indexOf('FAILED') === 0) { var f = el('span', 'pill no', '✖ Failed'); f.title = v; f.style.color = '#B42318'; td.appendChild(f); td.appendChild(el('div', 'note', v.slice(8, 120))); }
           else td.appendChild(el('span', 'pill yes', '✓ ' + v.slice(5, 16)));
         }
@@ -193,11 +200,12 @@
       function small(label, cls, fn) { var x = el('button', cls, label); x.style.cssText = 'padding:5px 9px;font-size:12px;margin-right:4px'; x.onclick = fn; td.appendChild(x); return x; }
       if (status !== 'approved') small('✔ Approve', 'success', function () { setStatus([id], 'approved'); }).classList.add('success');
       if (status !== 'rejected') small('✖ Reject', 'secondary', function () { setStatus([id], 'rejected'); });
-      var b = el('button', 'secondary', 'Resend QR'); b.style.cssText = 'padding:5px 9px;font-size:12px';
+      var b = el('button', 'secondary', r[idx['Email sent']] && r[idx['Email sent']].indexOf('FAILED') ? '✉ Send again' : '✉ Send QR card'); b.style.cssText = 'padding:5px 9px;font-size:12px';
       if (!D.emailOn || status !== 'approved') b.classList.add('hidden');
       b.onclick = function () {
         b.disabled = true;
-        google.script.run.withSuccessHandler(function () { b.textContent = 'Sent ✓'; })
+        b.textContent = 'Sending…';
+        google.script.run.withSuccessHandler(function () { b.textContent = 'Sent ✓'; load(); })
           .withFailureHandler(function (e) { b.disabled = false; b.textContent = 'Failed'; b.title = e.message; window.alert(e.message); }).resendTicket(PIN, r[idx['ID']]);
       };
       var del = el('button', 'secondary', 'Delete'); del.style.cssText = 'padding:5px 9px;font-size:12px;margin-left:4px;color:#c5221f';
@@ -227,10 +235,28 @@
     var ids = Object.keys(SEL);
     if (!ids.length) { $('bulkMsg').textContent = 'Tick some rows first.'; return; }
     if (!confirm((status === 'approved' ? 'Approve ' : 'Reject ') + ids.length + ' registration(s)?' +
-      (status === 'approved' && D.emailOn ? ' Each will receive their QR code by email.' : ''))) return;
+      (status === 'approved' && D.emailOn && D.autoEmail ? ' Each will receive their QR card by email.' : ''))) return;
     setStatus(ids, status);
   }
 
+  function toggleAuto() {
+    google.script.run.withSuccessHandler(function (on) { D.autoEmail = on; render(); })
+      .withFailureHandler(function (e) { window.alert(e.message); }).setAutoEmail(PIN, !D.autoEmail);
+  }
+  function selectUnsentShown() {
+    filtered().forEach(function (r) { var v = r[idx['Email sent']]; if (r[idx['Status']] === 'approved' && (!v || v.indexOf('FAILED') === 0)) SEL[r[idx['ID']]] = 1; });
+    render();
+  }
+  function sendSelected() {
+    var ids = Object.keys(SEL).filter(function (id) { var r = D.rows.find(function (x) { return x[idx['ID']] === id; }); return r && r[idx['Status']] === 'approved'; });
+    if (!ids.length) { $('bulkMsg').textContent = 'Tick some approved people first.'; return; }
+    if (!confirm('Email the QR card to ' + ids.length + ' approved participant(s)?')) return;
+    $('bulkMsg').textContent = 'Sending...';
+    google.script.run.withSuccessHandler(function (res) {
+      $('bulkMsg').textContent = 'Sending ' + res.queued + ' QR card(s) in the background' + (res.skipped ? ' (' + res.skipped + ' skipped)' : '') + '. Watch the "Email sent" column.';
+      SEL = {}; load();
+    }).withFailureHandler(function (e) { $('bulkMsg').textContent = e.message; }).sendCards(PIN, ids);
+  }
   function toggleReg() {
     google.script.run.withSuccessHandler(function (open) { D.regOpen = open; render(); }).setRegOpen(PIN, !D.regOpen);
   }
