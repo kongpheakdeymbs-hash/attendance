@@ -22,7 +22,16 @@ const PORT = Number(ENV.PORT || 3000);
 // On Railway, an attached volume always wins, wherever it is mounted.
 const DATA_DIR = ENV.RAILWAY_VOLUME_MOUNT_PATH || ENV.DATA_DIR || path.join(__dirname, 'data');
 // Without a volume on Railway, the database lives inside the container and is wiped by every deploy.
-const DATA_AT_RISK = !!(ENV.RAILWAY_ENVIRONMENT || ENV.RAILWAY_PROJECT_ID) && !ENV.RAILWAY_VOLUME_MOUNT_PATH;
+// Checked two ways: Railway's volume variable, and whether DATA_DIR (or a parent) is really a mounted disk.
+function isMounted(dir) {
+  try {
+    const mounts = fs.readFileSync('/proc/self/mountinfo', 'utf8').split('\n').map(l => l.split(' ')[4]).filter(Boolean);
+    const abs = path.resolve(dir);
+    return mounts.some(m => m !== '/' && (abs === m || abs.startsWith(m + '/')));
+  } catch (e) { return false; }
+}
+const ON_RAILWAY = !!(ENV.RAILWAY_ENVIRONMENT || ENV.RAILWAY_PROJECT_ID || ENV.RAILWAY_SERVICE_ID);
+const DATA_AT_RISK = ON_RAILWAY && !ENV.RAILWAY_VOLUME_MOUNT_PATH && !isMounted(DATA_DIR);
 const STAFF_PIN = ENV.STAFF_PIN || '';
 const PIN_OK = STAFF_PIN.length >= 4;
 if (!PIN_OK) {
@@ -48,6 +57,7 @@ const CONFIG = {
 // ------------------------------------------------------------- database
 fs.mkdirSync(DATA_DIR, { recursive: true });
 const db = new Database(path.join(DATA_DIR, 'workshop.db'));
+console.log('Volume check: RAILWAY_VOLUME_MOUNT_PATH=' + (ENV.RAILWAY_VOLUME_MOUNT_PATH || '(none)') + ', ' + DATA_DIR + ' mounted=' + isMounted(DATA_DIR));
 console.log('Database: ' + path.join(DATA_DIR, 'workshop.db') + (DATA_AT_RISK
   ? '  !!! NO RAILWAY VOLUME: registrations will be DELETED on the next deploy. Add a volume (see RAILWAY.md).'
   : ''));
