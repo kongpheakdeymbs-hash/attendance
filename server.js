@@ -19,7 +19,10 @@ const path = require('path');
 // ------------------------------------------------------------- settings
 const ENV = process.env;
 const PORT = Number(ENV.PORT || 3000);
-const DATA_DIR = ENV.DATA_DIR || ENV.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
+// On Railway, an attached volume always wins, wherever it is mounted.
+const DATA_DIR = ENV.RAILWAY_VOLUME_MOUNT_PATH || ENV.DATA_DIR || path.join(__dirname, 'data');
+// Without a volume on Railway, the database lives inside the container and is wiped by every deploy.
+const DATA_AT_RISK = !!(ENV.RAILWAY_ENVIRONMENT || ENV.RAILWAY_PROJECT_ID) && !ENV.RAILWAY_VOLUME_MOUNT_PATH;
 const STAFF_PIN = ENV.STAFF_PIN || '';
 const PIN_OK = STAFF_PIN.length >= 4;
 if (!PIN_OK) {
@@ -45,6 +48,9 @@ const CONFIG = {
 // ------------------------------------------------------------- database
 fs.mkdirSync(DATA_DIR, { recursive: true });
 const db = new Database(path.join(DATA_DIR, 'workshop.db'));
+console.log('Database: ' + path.join(DATA_DIR, 'workshop.db') + (DATA_AT_RISK
+  ? '  !!! NO RAILWAY VOLUME: registrations will be DELETED on the next deploy. Add a volume (see RAILWAY.md).'
+  : ''));
 db.pragma('journal_mode = WAL');
 db.exec(`
 CREATE TABLE IF NOT EXISTS registrations (
@@ -483,6 +489,7 @@ API.adminData = ([pin]) => {
     headers: EXPORT_COLS.map(c => c[0]),
     rows: rows.map(r => EXPORT_COLS.map(c => r[c[1]] ?? '')),
     regOpen: isRegOpen(),
+    dataAtRisk: DATA_AT_RISK,
     emailOn: !!mailer,
     emailMode: mailer ? MAIL_PROVIDER + ' (from ' + MAIL_FROM + ')' : '',
     emailWarn: MAIL_WARN,
