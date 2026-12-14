@@ -7,10 +7,9 @@ const sharp = require('sharp');
 const QRCode = require('qrcode');
 
 const CARD = path.join(__dirname, 'assets', 'card.jpg');           // 1063 x 1535
-const FONT_KH = path.join(__dirname, 'assets', 'fonts', 'NotoSansKhmer-Bold.ttf');
 const FONT_LA = path.join(__dirname, 'assets', 'fonts', 'NotoSans-Bold.ttf');
 const W = 1063, INK = '#0b2f6b';
-const PANEL = { w: 390, h: 430, top: 468 }, QR_SIZE = 330, NAME_MID = 1148;
+const PANEL = { w: 390, h: 390, top: 488 }, QR_SIZE = 350, NAME_MID = 1148;
 
 const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -30,19 +29,14 @@ async function makeCard(r, qrText) {
   const panelLeft = Math.round((W - PANEL.w) / 2);
   const panel = Buffer.from(`<svg width="${PANEL.w}" height="${PANEL.h}" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="3" width="${PANEL.w - 6}" height="${PANEL.h - 6}" rx="26" fill="#fff" stroke="#e0a21b" stroke-width="5"/></svg>`);
   const qr = await QRCode.toBuffer(qrText, { width: QR_SIZE, margin: 1, errorCorrectionLevel: 'M', color: { dark: INK, light: '#ffffff' } });
-  const [id, kh, la] = await Promise.all([
-    text(r.id, FONT_LA, 'Noto Sans Bold 30', 340, 50),
-    text(r.name_kh, FONT_KH, 'Noto Sans Khmer Bold 46', 800, 70),
-    text(r.name_latin, FONT_LA, 'Noto Sans Bold 38', 800, 52)
-  ]);
+  // Only the English name and the QR code are shown on the card.
+  const la = await text(r.name_latin, FONT_LA, 'Noto Sans Bold 50', 800, 90);
   const layers = [
     { input: panel, left: panelLeft, top: PANEL.top },
-    { input: qr, left: Math.round((W - QR_SIZE) / 2), top: PANEL.top + 22 }
+    { input: qr, left: Math.round((W - QR_SIZE) / 2), top: PANEL.top + Math.round((PANEL.h - QR_SIZE) / 2) }
   ];
   const center = (t, top) => t && layers.push({ input: t.b, left: Math.round((W - t.w) / 2), top: Math.round(top) });
-  center(id, PANEL.top + 22 + QR_SIZE + 14);
-  if (kh && la) { center(kh, NAME_MID - kh.h + 4); center(la, NAME_MID + 8); }
-  else center(kh || la, NAME_MID - (kh || la).h / 2);
+  if (la) center(la, NAME_MID - la.h / 2);
   return sharp(CARD).composite(layers).jpeg({ quality: 85, mozjpeg: true }).toBuffer();
 }
 
