@@ -296,7 +296,7 @@ async function sendPendingEmail(r, base) {
     <p style="margin:0 0 4px;color:#5A6B82;font-size:13px">លេខចុះឈ្មោះ / Registration number</p>
     <p style="margin:0 0 16px;font-size:22px;font-weight:bold;letter-spacing:2px;color:#0B4A9E">${r.id}</p>
     <p>${btn(ticketUrl(base, r.id), 'ពិនិត្យស្ថានភាព / Check my status')}</p>
-    <p style="color:#5A6B82;font-size:14px">☎️ សូមរង់ចាំការខលទាក់ទងពីក្រុមការងាររបស់មន្ទីរពេទ្យ / Please wait for a call from the hospital team.</p>`);
+    <p style="color:#5A6B82;font-size:14px">☎️ ក្រុមការងារមន្ទីរពេទ្យ នឹងធ្វើការជូនដំណឹងពីការចូលរួមទៅលោកអ្នកវិញ បន្ទាប់ពីបានពិនិត្យលើការចុះឈ្មោះរួច។ / Our team will notify you of participation via email after reviewing the registration.</p>`);
   await deliver({ to: r.email, subject: `Registration received / បានទទួលការចុះឈ្មោះ – ${r.id}`, html, base, id: r.id });
   return true;
 }
@@ -336,8 +336,7 @@ async function sendTicket(r, base) {
       <div style="font-size:20px;font-weight:bold;letter-spacing:3px;color:#0B4A9E;margin-top:8px">${r.id}</div>
     </td></tr></table>
     ${eventBlock()}
-    <p style="text-align:center">${btn(ticketUrl(base, r.id), 'បើកសំបុត្រ / Open my pass')}</p>${agenda}
-    <p style="color:#5A6B82;font-size:14px">☎️ ក្រុមការងារនឹងទាក់ទងលោកអ្នក ១សប្ដាហ៍មុនកម្មវិធី។ / Our team will contact you one week before the event.</p>`);
+    <p style="text-align:center">${btn(ticketUrl(base, r.id), 'បើកសំបុត្រ / Open my pass')}</p>${agenda}`);
   await deliver({ to: r.email, subject: `Your workshop pass (QR) / ប័ណ្ណចូលរួម QR – ${r.id}`, html, base, id: r.id, card });
   db.prepare('UPDATE registrations SET email_sent=? WHERE id=?').run(now(), r.id);
   return true;
