@@ -168,7 +168,8 @@
     sel.value = cur;
     $('riskBox').classList.toggle('hidden', !D.dataAtRisk);
     // email status
-    $('mailState').textContent = D.emailOn ? '✉ Email is ON: ' + D.emailMode : '✉ Email is OFF' + (D.emailWarn ? ': ' + D.emailWarn : ' (set GMAIL_SCRIPT_URL and GMAIL_SCRIPT_SECRET in Railway)');
+    // Only shown when email is not working.
+    $('mailState').textContent = D.emailOn ? '' : '✉ Email is OFF' + (D.emailWarn ? ': ' + D.emailWarn : ' (set GMAIL_SCRIPT_URL and GMAIL_SCRIPT_SECRET in Railway)');
     $('mailState').style.color = D.emailOn ? '#0F6640' : '#B42318';
     var queued = D.rows.some(function (r) { return r[idx['Email sent']] === 'QUEUED'; });
     clearTimeout(window._qt); if (queued) window._qt = setTimeout(load, 4000);
