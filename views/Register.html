@@ -17,6 +17,29 @@
     .group-note.active { background:var(--brand); color:#fff; border-color:var(--brand); }
     .group-note.active span { color:#fff; opacity:.9; }
     .group-note.active::after { content:' ✓ សម្រាប់អ្នក / applies to you'; font-size:13px; font-weight:500; }
+
+    /* ---------- White glass look (registration page only) ---------- */
+    body { background:linear-gradient(180deg,#FFFFFF 0%,#F6F9FD 55%,#EEF3FA 100%); position:relative; isolation:isolate; }
+    body::before { content:""; position:fixed; inset:0; z-index:-2; pointer-events:none;
+      background:radial-gradient(520px 380px at 6% 10%, rgba(28,143,201,.14), transparent 70%),
+                 radial-gradient(520px 420px at 96% 28%, rgba(11,74,158,.11), transparent 70%),
+                 radial-gradient(620px 460px at 18% 92%, rgba(217,164,43,.10), transparent 70%); }
+    body::after { content:none; }
+    .topbar { background:rgba(255,255,255,.7); border-bottom:1px solid rgba(15,55,120,.08);
+      -webkit-backdrop-filter:blur(16px) saturate(160%); backdrop-filter:blur(16px) saturate(160%); position:sticky; top:0; z-index:5; }
+    .card { background:rgba(255,255,255,.6); border:1px solid rgba(15,55,120,.08);
+      -webkit-backdrop-filter:blur(18px) saturate(160%); backdrop-filter:blur(18px) saturate(160%);
+      box-shadow:0 12px 40px rgba(15,55,120,.08), 0 1px 2px rgba(15,55,120,.05), inset 0 1px 0 #fff; }
+    .banner { box-shadow:0 12px 40px rgba(15,55,120,.12); }
+    .facts { background:rgba(11,74,158,.9); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); box-shadow:0 12px 40px rgba(15,55,120,.12); }
+    input[type=text], input[type=email], input[type=tel], input[type=date], input[type=number], select, textarea {
+      background:rgba(255,255,255,.92); }
+    .opt:not(:has(input:checked)) { background:rgba(255,255,255,.7); }
+    .group-note { background:rgba(230,240,252,.75); }
+    .alert.info { background:rgba(232,241,252,.8); }
+    .divider { border-color:rgba(15,55,120,.08); }
+    footer { color:#3E526E; }
+    @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) { .card { background:rgba(255,255,255,.94); } }
   </style>
 </head>
 <body>
