@@ -22,8 +22,6 @@
 
   <div id="main" class="hidden">
     <div id="backupState" class="note" style="margin:0 0 10px"></div>
-    <div id="riskBox" class="alert err hidden" style="font-weight:600">⚠ Data is NOT saved permanently: Railway has no volume attached, so every update deletes all registrations.
-      Download the CSV now, then in Railway add a Volume to this service (mount path /data).</div>
     <div class="stats" id="stats"></div>
 
     <div class="card">
@@ -167,9 +165,6 @@
     while (sel.options.length > 1) sel.remove(1);
     Object.keys(byPos).sort().forEach(function (p) { var o = el('option', '', p); o.value = p; sel.appendChild(o); });
     sel.value = cur;
-    $('riskBox').classList.toggle('hidden', !D.dataAtRisk);
-    if (D.dataAtRisk && D.backup && D.backup.on) $('riskBox').textContent = '⚠ Data is not backed up yet, so an update could delete registrations. ' +
-      'Fix: update the Google script (paste the new GmailSender.gs, run setupBackup, Deploy → Manage deployments → Edit → New version). Until then, download the CSV regularly.';
     var bs = $('backupState'), bk = D.backup || {};
     bs.innerHTML = '';
     if (bk.on) {
