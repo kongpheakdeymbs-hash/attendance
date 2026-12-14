@@ -11,6 +11,7 @@
 const express = require('express');
 const Database = require('better-sqlite3');
 const { cardFor } = require('./card');
+const { startBackup, backupState } = require('./backup');
 const nodemailer = require('nodemailer');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -59,7 +60,8 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 const db = new Database(path.join(DATA_DIR, 'workshop.db'));
 console.log('Volume check: RAILWAY_VOLUME_MOUNT_PATH=' + (ENV.RAILWAY_VOLUME_MOUNT_PATH || '(none)') + ', ' + DATA_DIR + ' mounted=' + isMounted(DATA_DIR));
 console.log('Database: ' + path.join(DATA_DIR, 'workshop.db') + (DATA_AT_RISK
-  ? '  !!! NO RAILWAY VOLUME: registrations will be DELETED on the next deploy. Add a volume (see RAILWAY.md).'
+  ? (ENV.GMAIL_SCRIPT_URL ? '  (no Railway volume: relying on the Google Sheet backup)'
+    : '  !!! NO RAILWAY VOLUME: registrations will be DELETED on the next deploy. Add a volume (see RAILWAY.md).')
   : ''));
 db.pragma('journal_mode = WAL');
 db.exec(`
@@ -499,7 +501,8 @@ API.adminData = ([pin]) => {
     headers: EXPORT_COLS.map(c => c[0]),
     rows: rows.map(r => EXPORT_COLS.map(c => r[c[1]] ?? '')),
     regOpen: isRegOpen(),
-    dataAtRisk: DATA_AT_RISK,
+    dataAtRisk: DATA_AT_RISK && !(backupState.lastOk && !backupState.lastError),
+    backup: { on: backupState.enabled, ok: backupState.lastOk, error: backupState.lastError, url: backupState.url, rows: backupState.rows },
     emailOn: !!mailer,
     emailMode: mailer ? MAIL_PROVIDER + ' (from ' + MAIL_FROM + ')' : '',
     emailWarn: MAIL_WARN,
@@ -668,6 +671,10 @@ app.get('/card/:id.jpg', async (req, res) => {
 app.get('/healthz', (req, res) => res.send('ok'));
 
 if (require.main === module) {
-  app.listen(PORT, () => console.log(`Workshop registration running on http://localhost:${PORT}`));
+  // Restore from the Google Sheet backup (if the database is empty) before taking registrations.
+  const bk = GSCRIPT_URL && ENV.GMAIL_SCRIPT_SECRET && ENV.BACKUP !== 'off'
+    ? startBackup({ db, url: GSCRIPT_URL, secret: ENV.GMAIL_SCRIPT_SECRET }) : { ready: Promise.resolve() };
+  Promise.race([bk.ready, new Promise(r => setTimeout(r, 25000))]).then(() =>
+    app.listen(PORT, () => console.log(`Workshop registration running on http://localhost:${PORT}`)));
 }
 module.exports = { app, db };

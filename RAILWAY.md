@@ -61,3 +61,10 @@ A free Gmail account can send to about **100 people a day** this way, so the "re
 If you change the script later, use **Deploy → Manage deployments → Edit → New version** so the URL stays the same.
 
 Other options: `BREVO_API_KEY` (+ `MAIL_FROM`), `RESEND_API_KEY` (needs your own domain), or `SMTP_USER`/`SMTP_PASS` on Railway Pro.
+
+## Backup to Google Sheet (works even without a volume)
+
+When `GMAIL_SCRIPT_URL` and `GMAIL_SCRIPT_SECRET` are set, the app copies all registrations to a Google Sheet in the hospital Google account
+a few seconds after every change. When the app starts with an empty database (for example after a redeploy without a volume), it restores
+everything from that sheet before taking new registrations. Admin shows "☁ Backed up to Google Sheet" with a link to the sheet.
+Don't edit that sheet by hand: it is overwritten on every change. Set `BACKUP=off` to disable.
