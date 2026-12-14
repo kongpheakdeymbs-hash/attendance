@@ -18,11 +18,31 @@
     #reader { width:100%; max-width:420px; margin:0 auto; border-radius:12px; overflow:hidden; }
     .hit { display:flex; justify-content:space-between; gap:10px; align-items:center; border-bottom:1px solid var(--line); padding:10px 0; }
     #counts { font-size:14px; opacity:.92; margin-top:4px; }
+    /* Phone (default): one column, max 560px. */
+    .ckwrap { max-width:560px; }
+    #login { max-width:520px; margin-left:auto; margin-right:auto; }
+    #main { display:grid; grid-template-columns:minmax(0,1fr); grid-template-areas:"day" "result" "scan" "foot"; }
+    #dayCard { grid-area:day; } #result { grid-area:result; } #scanCard { grid-area:scan; } #foot { grid-area:foot; }
+    /* Laptop / desktop: scanner on the left, day + result on the right. */
+    @media (min-width: 900px) {
+      .ckwrap { max-width:1160px; }
+      #main { grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); column-gap:22px; align-items:start;
+              grid-template-areas:"scan day" "scan result" "foot foot"; }
+      #scanCard { margin-bottom:16px; }
+      #reader { max-width:560px; }
+      #hits { max-height:42vh; overflow:auto; }
+      #result { position:sticky; top:16px; }
+      .result { padding:34px 22px; min-height:260px; display:flex; flex-direction:column; justify-content:center; }
+      .result .big { font-size:64px; }
+      .result .name { font-size:30px; }
+      #result:empty::before { content:"📷  ស្កេន QR កូដ ឬស្វែងរកឈ្មោះ  ·  Scan a QR code or search a name"; display:block; text-align:center;
+        color:var(--muted); padding:70px 20px; border:2px dashed #C9D5E5; border-radius:var(--radius); background:#fff; margin-bottom:16px; }
+    }
   </style>
 </head>
 <body>
 <?!= include('Brand'); ?>
-<div class="wrap" style="max-width:560px">
+<div class="wrap ckwrap">
   <header class="hero compact">
     <h1 style="margin:0">ចុះវត្តមាន / Check-in</h1>
     <div class="meta" id="counts"></div>
@@ -40,7 +60,7 @@
 
   <!-- Main -->
   <div id="main" class="hidden">
-    <div class="card">
+    <div class="card" id="dayCard">
       <div class="daytabs">
         <button id="d1" onclick="setDay(1)">ថ្ងៃទី១ · Day 1 (22 Jan)</button>
         <button id="d2" onclick="setDay(2)">ថ្ងៃទី២ · Day 2 (23 Jan)</button>
@@ -50,7 +70,7 @@
 
     <div id="result"></div>
 
-    <div class="card">
+    <div class="card" id="scanCard">
       <div class="row">
         <button id="camBtn" onclick="toggleCam()">📷 ស្កេន QR / Scan QR</button>
         <label class="btn secondary" style="flex:0 1 auto">🖼️ រូបថត / Photo
@@ -64,7 +84,7 @@
       <input type="text" id="q" placeholder="SOK / សុខ / 012..." autocomplete="off">
       <div id="hits"></div>
     </div>
-    <p class="note" style="text-align:center"><a href="<?= appUrl ?>?page=admin">Admin</a> · <a href="#" onclick="logout();return false">Sign out</a></p>
+    <p class="note" id="foot" style="text-align:center"><a href="<?= appUrl ?>?page=admin">Admin</a> · <a href="#" onclick="logout();return false">Sign out</a></p>
   </div>
 </div>
 
