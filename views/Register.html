@@ -212,10 +212,6 @@
       <p><b>ការចុះឈ្មោះរបស់លោកអ្នកកំពុងរង់ចាំការអនុម័ត។</b><br>
         នៅពេលត្រូវបានអនុម័ត លោកអ្នកនឹងទទួលបាន QR កូដតាមអ៊ីមែល ដើម្បីចុះវត្តមានចូលរួមកម្មវិធី។</p>
       <p class="note">Your registration is waiting for approval. Once approved, you will receive your QR code by email to check in at the event.</p>
-      <p>លេខចុះឈ្មោះ / Registration number</p>
-      <div class="code" id="code"></div>
-      <a class="btn" id="ticketLink" href="#">ពិនិត្យស្ថានភាព / Check my status</a>
-      <p class="note">សូមរក្សាទុកតំណនេះ ដើម្បីពិនិត្យស្ថានភាព និងទទួល QR កូដ។ / Save this link to check your status and get your QR code.</p>
     </div>
   </div>
 
@@ -358,8 +354,6 @@
     } else {
       msg.textContent = 'បានទទួលការចុះឈ្មោះ! / Registration received!' +
         (res.emailSent ? ' យើងបានផ្ញើអ៊ីមែលបញ្ជាក់។ / A confirmation email has been sent.' : '');
-      document.getElementById('code').textContent = res.id;
-      document.getElementById('ticketLink').href = APP_URL + '?page=ticket&id=' + encodeURIComponent(res.id);
     }
     box.scrollIntoView({ behavior: 'smooth' });
   }
