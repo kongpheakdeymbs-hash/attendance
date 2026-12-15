@@ -122,6 +122,8 @@
     <div class="field" data-f="position">
       <label class="q">3. មុខងារបច្ចុប្បន្ន <span class="en">/ Current position</span> <span class="req">*</span></label>
       <div class="opts">
+        <label class="opt"><input type="radio" name="position" value="professor"> សាស្ត្រាចារ្យ <small>Professor</small></label>
+        <label class="opt"><input type="radio" name="position" value="specialist"> វេជ្ជបណ្ឌិតឯកទេស <small>Specialist doctor</small></label>
         <label class="opt"><input type="radio" name="position" value="doctor"> វេជ្ជបណ្ឌិត <small>Medical doctor</small></label>
         <label class="opt"><input type="radio" name="position" value="resident"> និស្សិតឯកទេស <small>Specialist resident</small></label>
         <label class="opt"><input type="radio" name="position" value="student"> និស្សិតវេជ្ជសាស្រ្ត <small>Medical student</small></label>
@@ -136,7 +138,7 @@
     </div>
 
     <div class="divider"></div>
-    <p class="group-note">សម្រាប់ វេជ្ជបណ្ឌិត និង ផ្សេងៗ · <span>For doctors and others (questions 4–6)</span></p>
+    <p class="group-note">សម្រាប់ សាស្ត្រាចារ្យ វេជ្ជបណ្ឌិត និង ផ្សេងៗ · <span>For professors, doctors and others (questions 4–6)</span></p>
     <div class="field" data-f="workplace">
       <label class="q" for="workplace">4. ទីកន្លែងបម្រើការងារ <span class="en">/ Workplace</span></label>
       <input type="text" id="workplace" name="workplace" placeholder="e.g. Other">
@@ -255,7 +257,7 @@
     if (el instanceof RadioNodeList) return el.value || '';
     return (el.value || '').trim();
   }
-  var POS_GROUP = { doctor: 'work', other: 'work', student: 'student', resident: 'resident' };
+  var POS_GROUP = { professor: 'work', specialist: 'work', doctor: 'work', other: 'work', student: 'student', resident: 'resident' };
   function highlight() {
     var g = POS_GROUP[val('position')] || '';
     form.querySelectorAll('.group-note').forEach(function (n, i) {
@@ -291,7 +293,7 @@
     var d = { email: r.email, nameKh: r.nameKh, nameLatin: r.nameLatin, gender: r.gender, dob: r.dob, phone: r.phone,
       position: r.position, website: r.website, positionOther: '', workplace: '', sector: '', role: '',
       university: '', universityOther: '', year: '', specialty: '' };
-    if (r.position === 'doctor' || r.position === 'other') {
+    if (POS_GROUP[r.position] === 'work') {
       d.workplace = r.workplace; d.sector = r.sector; d.role = r.role;
       if (r.position === 'other') d.positionOther = r.positionOther;
     } else if (r.position === 'student') {
@@ -323,7 +325,7 @@
       if (!d.year) errs.push('year');
       if (d.position === 'resident' && !d.specialty) errs.push('specialty');
     }
-    if (d.position === 'doctor' || d.position === 'other') {
+    if (POS_GROUP[d.position] === 'work') {
       ['workplace', 'sector', 'role'].forEach(function (k) { if (!d[k]) errs.push(k); });
       if (d.position === 'other' && !d.positionOther) errs.push('positionOther');
     }

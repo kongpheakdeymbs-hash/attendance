@@ -158,6 +158,8 @@ function checkPin(pin) {
 class UserError extends Error {}
 
 const POSITION_LABEL = {
+  professor: 'សាស្ត្រាចារ្យ / Professor',
+  specialist: 'វេជ្ជបណ្ឌិតឯកទេស / Specialist doctor',
   doctor: 'វេជ្ជបណ្ឌិត / Doctor',
   resident: 'និស្សិតឯកទេស / Specialist resident',
   student: 'និស្សិតវេជ្ជសាស្រ្ត / Medical student',
@@ -408,7 +410,7 @@ API.register = async ([form], req) => {
       x.specialty = clean(form.specialty, 150);
       if (!x.specialty) errs.push('specialty');
     }
-  } else if (f.position === 'doctor' || f.position === 'other') {
+  } else if (['professor', 'specialist', 'doctor', 'other'].includes(f.position)) {
     x.workplace = clean(form.workplace, 150);
     const s = clean(form.sector, 10);
     x.role = clean(form.role, 150);
