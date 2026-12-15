@@ -133,6 +133,36 @@
       </div>
       <div class="errmsg">សូមជ្រើសរើស / Please choose</div>
     </div>
+    <div class="pgroup hidden" id="grp-student">
+      <p class="group-note">សម្រាប់ និស្សិតវេជ្ជសាស្រ្ត · <span>For medical students</span></p>
+      <div class="field" data-f="studentUni">
+      <label class="q">និស្សិតវេជ្ជសាស្រ្ត សាកលវិទ្យាល័យ ឬ គ្រឹះស្ថានសិក្សា <span class="en">/ Medical student: university or institute</span></label>
+      <div class="opts">
+          <label class="opt"><input type="radio" name="studentUni" value="UHS"> សាកលវិទ្យាល័យវិទ្យាសាស្ត្រសុខាភិបាល (UHS)</label>
+          <label class="opt"><input type="radio" name="studentUni" value="HSI RCAF"> វិទ្យាស្ថានវិទ្យាសាស្ត្រសុខាភិបាលកងយោធពលខេមរភូមិន្ទ (HSI RCAF)</label>
+          <label class="opt"><input type="radio" name="studentUni" value="IU"> សាកលវិទ្យាល័យអន្តរជាតិ (IU)</label>
+          <label class="opt"><input type="radio" name="studentUni" value="UP"> សាកលវិទ្យាល័យពុទ្ធិសាស្រ្ត (UP)</label>
+          <label class="opt"><input type="radio" name="studentUni" value="NU"> សាកលវិទ្យាល័យន័រតុន (NU)</label>
+          <label class="opt"><input type="radio" name="studentUni" value="other"> ផ្សេងៗ / Other</label>
+        </div>
+      <div class="errmsg">សូមជ្រើសរើស / Please choose</div>
+      </div>
+      <div class="field hidden" data-f="studentUniOther" id="studentUniOtherWrap">
+      <label class="q" for="studentUniOther">សូមបញ្ជាក់ឈ្មោះគ្រឹះស្ថាន <span class="en">/ Please specify</span></label>
+      <input type="text" id="studentUniOther" name="studentUniOther">
+      <div class="errmsg">ចាំបាច់ / Required</div>
+      </div>
+      <div class="field" data-f="studentYear">
+      <label class="q">ឆ្នាំសិក្សា <span class="en">/ Year of study</span></label>
+      <div class="opts cols4">
+          <label class="opt"><input type="radio" name="studentYear" value="5"> ឆ្នាំទី ៥ <small>Year 5</small></label>
+          <label class="opt"><input type="radio" name="studentYear" value="6"> ឆ្នាំទី ៦ <small>Year 6</small></label>
+          <label class="opt"><input type="radio" name="studentYear" value="7"> ឆ្នាំទី ៧ <small>Year 7</small></label>
+          <label class="opt"><input type="radio" name="studentYear" value="8"> ឆ្នាំទី ៨ <small>Year 8</small></label>
+        </div>
+      <div class="errmsg">សូមជ្រើសរើស / Please choose</div>
+      </div>
+    </div>
     <div class="pgroup hidden" id="grp-resident">
       <p class="group-note">សម្រាប់ និស្សិតឯកទេស · <span>For specialist residents</span></p>
       <div class="field" data-f="residentUni">
@@ -198,35 +228,6 @@
       <div class="errmsg">ចាំបាច់ / Required</div>
     </div>
 
-    <div class="divider"></div>
-    <p class="group-note">សម្រាប់ និស្សិតវេជ្ជសាស្រ្ត · <span>For medical students (questions 8–9)</span></p>
-    <div class="field" data-f="studentUni">
-      <label class="q">8. និស្សិតវេជ្ជសាស្រ្ត សាកលវិទ្យាល័យ ឬ គ្រឹះស្ថានសិក្សា <span class="en">/ Medical student: university or institute</span></label>
-      <div class="opts">
-          <label class="opt"><input type="radio" name="studentUni" value="UHS"> សាកលវិទ្យាល័យវិទ្យាសាស្ត្រសុខាភិបាល (UHS)</label>
-          <label class="opt"><input type="radio" name="studentUni" value="HSI RCAF"> វិទ្យាស្ថានវិទ្យាសាស្ត្រសុខាភិបាលកងយោធពលខេមរភូមិន្ទ (HSI RCAF)</label>
-          <label class="opt"><input type="radio" name="studentUni" value="IU"> សាកលវិទ្យាល័យអន្តរជាតិ (IU)</label>
-          <label class="opt"><input type="radio" name="studentUni" value="UP"> សាកលវិទ្យាល័យពុទ្ធិសាស្រ្ត (UP)</label>
-          <label class="opt"><input type="radio" name="studentUni" value="NU"> សាកលវិទ្យាល័យន័រតុន (NU)</label>
-          <label class="opt"><input type="radio" name="studentUni" value="other"> ផ្សេងៗ / Other</label>
-        </div>
-      <div class="errmsg">សូមជ្រើសរើស / Please choose</div>
-    </div>
-    <div class="field hidden" data-f="studentUniOther" id="studentUniOtherWrap">
-      <label class="q" for="studentUniOther">សូមបញ្ជាក់ឈ្មោះគ្រឹះស្ថាន <span class="en">/ Please specify</span></label>
-      <input type="text" id="studentUniOther" name="studentUniOther">
-      <div class="errmsg">ចាំបាច់ / Required</div>
-    </div>
-    <div class="field" data-f="studentYear">
-      <label class="q">9. ឆ្នាំសិក្សា <span class="en">/ Year of study</span></label>
-      <div class="opts cols4">
-          <label class="opt"><input type="radio" name="studentYear" value="5"> ឆ្នាំទី ៥ <small>Year 5</small></label>
-          <label class="opt"><input type="radio" name="studentYear" value="6"> ឆ្នាំទី ៦ <small>Year 6</small></label>
-          <label class="opt"><input type="radio" name="studentYear" value="7"> ឆ្នាំទី ៧ <small>Year 7</small></label>
-          <label class="opt"><input type="radio" name="studentYear" value="8"> ឆ្នាំទី ៨ <small>Year 8</small></label>
-        </div>
-      <div class="errmsg">សូមជ្រើសរើស / Please choose</div>
-    </div>
 
 
     <div class="divider"></div>
@@ -270,16 +271,18 @@
   function highlight() {
     var pos = val('position'), g = POS_GROUP[pos] || '';
     form.querySelectorAll('.group-note:not(.pgroup .group-note)').forEach(function (n, i) {
-      var key = ['work', 'student'][i];
+      var key = ['work'][i];
       n.classList.toggle('active', key === g);
     });
-    // Specialist resident questions open right under that option only when it is chosen.
-    var box = document.getElementById('grp-resident');
-    box.classList.toggle('hidden', pos !== 'resident');
-    if (pos === 'resident') {
-      var lab = form.querySelector('input[name="position"][value="resident"]').closest('.opt');
-      if (lab.nextSibling !== box) lab.parentNode.insertBefore(box, lab.nextSibling);
-    }
+    // Student / resident questions open right under that option only when it is chosen.
+    ['student', 'resident'].forEach(function (k) {
+      var box = document.getElementById('grp-' + k);
+      box.classList.toggle('hidden', pos !== k);
+      if (pos === k) {
+        var lab = form.querySelector('input[name="position"][value="' + k + '"]').closest('.opt');
+        if (lab.nextSibling !== box) lab.parentNode.insertBefore(box, lab.nextSibling);
+      }
+    });
   }
   if (form) {
     form.addEventListener('change', function (e) {
