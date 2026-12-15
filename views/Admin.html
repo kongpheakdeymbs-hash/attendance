@@ -77,7 +77,7 @@
   var D = null, PIN = '', sortCol = 0, sortDir = -1, SEL = {};
   var STAFF = (function () { try { return localStorage.getItem('lm_staff') || 'admin'; } catch (e) { return 'admin'; } })();
   var SHOW = ['Status', 'ID', 'Registered at', 'Name (Khmer)', 'Name (Latin)', 'Gender', 'Phone', 'Email', 'Position',
-    'University / Institute', 'Year of study', 'Specialty', 'Workplace', 'Public / Private', 'Role',
+    'University / Institute', 'Year of study', 'Specialty', 'Workplace', 'Medical license no.', 'Public / Private', 'Role',
     'Day 1 check-in', 'Day 1 check-out', 'Day 2 check-in', 'Day 2 check-out', 'Email sent'];
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }

@@ -96,7 +96,7 @@ INSERT OR IGNORE INTO settings VALUES ('reg_open', 'true');
   if (!cols.includes('status')) db.exec("ALTER TABLE registrations ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'");
   if (!cols.includes('decided_at')) db.exec("ALTER TABLE registrations ADD COLUMN decided_at TEXT DEFAULT ''");
   if (!cols.includes('decided_by')) db.exec("ALTER TABLE registrations ADD COLUMN decided_by TEXT DEFAULT ''");
-  for (const c of ['d1_out', 'd1_out_by', 'd2_out', 'd2_out_by'])
+  for (const c of ['d1_out', 'd1_out_by', 'd2_out', 'd2_out_by', 'license'])
     if (!cols.includes(c)) db.exec(`ALTER TABLE registrations ADD COLUMN ${c} TEXT DEFAULT ''`);
 }
 const STATUS_LABEL = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected' };
@@ -106,7 +106,7 @@ const EXPORT_COLS = [
   ['ID', 'id'], ['Status', 'status'], ['Registered at', 'created_at'], ['Email', 'email'], ['Name (Khmer)', 'name_kh'],
   ['Name (Latin)', 'name_latin'], ['Gender', 'gender'], ['Date of birth', 'dob'], ['Phone', 'phone'],
   ['Position', 'position'], ['University / Institute', 'university'], ['Year of study', 'year'],
-  ['Specialty', 'specialty'], ['Workplace', 'workplace'], ['Public / Private', 'sector'], ['Role', 'role'],
+  ['Specialty', 'specialty'], ['Workplace', 'workplace'], ['Medical license no.', 'license'], ['Public / Private', 'sector'], ['Role', 'role'],
   ['Position (other)', 'position_other'],
   ['Day 1 check-in', 'd1_in'], ['Day 1 check-out', 'd1_out'], ['Day 2 check-in', 'd2_in'], ['Day 2 check-out', 'd2_out'],
   ['Day 1 checked in by', 'd1_in_by'], ['Day 1 checked out by', 'd1_out_by'],
@@ -397,7 +397,7 @@ API.register = async ([form], req) => {
   if (normPhone(f.phone).length < 8) errs.push('phone');
   if (!POSITION_LABEL[f.position]) errs.push('position');
 
-  const x = { university: '', year: '', specialty: '', workplace: '', sector: '', role: '', position_other: '' };
+  const x = { university: '', year: '', specialty: '', workplace: '', sector: '', role: '', position_other: '', license: '' };
   if (f.position === 'student' || f.position === 'resident') {
     const list = f.position === 'student' ? STUDENT_UNIS : RESIDENT_UNIS;
     const u = clean(form.university, 20);
@@ -423,6 +423,9 @@ API.register = async ([form], req) => {
       if (!x.position_other) errs.push('positionOther');
     }
   }
+  // Medical license: asked right after the position; required for everyone.
+  x.license = clean(form.license, 60);
+  if (!x.license) errs.push('license');
   if (errs.length) return { ok: false, fields: errs };
 
   const base = baseUrl(req);
@@ -435,10 +438,10 @@ API.register = async ([form], req) => {
   const id = newId();
   db.prepare(`INSERT INTO registrations
     (id, created_at, email, name_kh, name_latin, gender, dob, phone, phone_norm, position,
-     university, year, specialty, workplace, sector, role, position_other)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+     university, year, specialty, workplace, sector, role, position_other, license)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
     id, now(), f.email, f.nameKh, f.nameLatin, f.gender === 'M' ? 'Male / ប្រុស' : 'Female / ស្រី', f.dob, f.phone, phoneN,
-    POSITION_LABEL[f.position], x.university, x.year, x.specialty, x.workplace, x.sector, x.role, x.position_other);
+    POSITION_LABEL[f.position], x.university, x.year, x.specialty, x.workplace, x.sector, x.role, x.position_other, x.license);
 
   let emailSent = false;
   try { emailSent = await sendPendingEmail(getRow(id), base); } catch (e) { console.error('mail', e.message); }
