@@ -15,6 +15,9 @@
     .daytabs button { flex:1; background:#fff; color:var(--brand); border:1px solid #C9D5E5; }
     .daytabs button:hover { background:var(--brand-50); }
     .daytabs button.on { background:var(--brand); color:#fff; border-color:var(--brand); }
+    .modetabs button.on#mIn { background:#11784A; border-color:#11784A; }
+    .modetabs button.on#mOut { background:#C2410C; border-color:#C2410C; }
+    body.mode-out header.hero { background:linear-gradient(135deg,#7C2D12 0%,#C2410C 60%,#EA580C 100%); }
     #reader { width:100%; max-width:420px; margin:0 auto; border-radius:12px; overflow:hidden; }
     .hit { display:flex; justify-content:space-between; gap:10px; align-items:center; border-bottom:1px solid var(--line); padding:10px 0; }
     #counts { font-size:14px; opacity:.92; margin-top:4px; }
@@ -64,7 +67,7 @@
 <?!= include('Brand'); ?>
 <div class="wrap ckwrap">
   <header class="hero compact">
-    <h1 style="margin:0">ចុះវត្តមាន / Check-in</h1>
+    <h1 id="h1" style="margin:0">ចុះវត្តមាន / Check-in</h1>
     <div class="meta" id="counts"></div>
   </header>
 
@@ -84,6 +87,10 @@
       <div class="daytabs">
         <button id="d1" onclick="setDay(1)">ថ្ងៃទី១ · Day 1 (22 Jan)</button>
         <button id="d2" onclick="setDay(2)">ថ្ងៃទី២ · Day 2 (23 Jan)</button>
+      </div>
+      <div class="daytabs modetabs" style="margin-top:10px">
+        <button id="mIn" onclick="setMode('in')">⬇ ចូល · Check-in</button>
+        <button id="mOut" onclick="setMode('out')">⬆ ចេញ · Check-out</button>
       </div>
       <p class="note" id="dayNote" style="margin:8px 0 0"></p>
       <label class="popopt"><input type="checkbox" id="popOn" onchange="store('lm_pop', this.checked ? '1' : '0')">
@@ -114,7 +121,7 @@
 <script>
   var APP_URL = <?= appUrl ?>;
   var URL_ID = <?= params.id || '' ?>;
-  var S = { pin: '', staff: '', day: 1 };
+  var S = { pin: '', staff: '', day: 1, mode: 'in' };
   function store(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
   function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function $(id) { return document.getElementById(id); }
@@ -133,6 +140,7 @@
       $('popOn').checked = load('lm_pop') !== '0';
       var saved = sessionStorage.getItem('lm_day');
       setDay(saved ? Number(saved) : r.suggestedDay, true);
+      setMode(sessionStorage.getItem('lm_mode') || 'in', true);
       $('dayNote').textContent = 'ថ្ងៃនេះ / Today: ' + r.today + (r.eventDays.indexOf(r.today) < 0 ? '  (not an event day – choose the day manually)' : '');
       $('login').classList.add('hidden'); $('main').classList.remove('hidden');
       refreshCounts();
@@ -146,6 +154,17 @@
   function logout() { store('lm_pin', null); location.href = APP_URL + '?page=checkin'; }
   var lastCode = '';
 
+  function setMode(m, quiet) {
+    S.mode = m === 'out' ? 'out' : 'in'; sessionStorage.setItem('lm_mode', S.mode);
+    $('mIn').classList.toggle('on', S.mode === 'in'); $('mOut').classList.toggle('on', S.mode === 'out');
+    document.body.classList.toggle('mode-out', S.mode === 'out');
+    $('h1').textContent = S.mode === 'out' ? 'ចុះឈ្មោះចេញ / Check-out' : 'ចុះវត្តមាន / Check-in';
+    if (!quiet) { $('result').innerHTML = ''; lastCode = ''; }
+  }
+  function L() { return S.mode === 'out'
+    ? { verb: 'ចុះឈ្មោះចេញ / Check-out', done: 'ចុះឈ្មោះចេញជោគជ័យ / Check-out successful', already: 'បានចុះឈ្មោះចេញរួចហើយ / Already checked out', short: 'Checked out' }
+    : { verb: 'ចុះវត្តមាន / Check-in', done: 'ចុះវត្តមានជោគជ័យ / Check-in successful', already: 'បានចុះវត្តមានរួចហើយ / Already checked in', short: 'Checked in' }; }
+  function t5(x) { return x ? x.slice(11, 16) : '—'; }
   function setDay(d, quiet) {
     S.day = d; sessionStorage.setItem('lm_day', d);
     $('d1').classList.toggle('on', d === 1); $('d2').classList.toggle('on', d === 2);
@@ -155,7 +174,7 @@
   function refreshCounts() {
     run('counts', [S.pin], function (c) {
       $('counts').textContent = 'Approved ' + (c.approved || 0) + ' (pending ' + (c.pending || 0) + ')' +
-        ' · Day 1: ' + (c.day1 || 0) + ' · Day 2: ' + (c.day2 || 0);
+        ' · Day 1: in ' + (c.day1 || 0) + ' / out ' + (c.day1out || 0) + ' · Day 2: in ' + (c.day2 || 0) + ' / out ' + (c.day2out || 0);
     }, function () {});
   }
 
@@ -172,8 +191,20 @@
     if (busy) return;
     busy = true; lastCode = id; lastAt = Date.now();
     showMsg('warn', '⏳', 'កំពុងពិនិត្យ... / Checking ' + id);
-    run('checkIn', [S.pin, id, S.day, S.staff], function (r) {
+    var mode = S.mode, T = L();
+    run('checkIn', [S.pin, id, S.day, S.staff, mode], function (r) {
       busy = false;
+      if (!r.ok && r.reason === 'notin') {
+        beep(false);
+        var w = 'មិនទាន់ចុះវត្តមានចូល / Not checked in yet (Day ' + S.day + ')';
+        showPerson('err', '⛔', w, r.person, false);
+        popup('err', '⛔', w, r.person.nameKh, r.person.nameLatin);
+        var bi = el('button', '', '⬇ ចុះវត្តមានចូលឥឡូវ / Check in now');
+        bi.style.marginTop = '10px';
+        bi.onclick = function () { bi.disabled = true; run('checkIn', [S.pin, r.person.id, S.day, S.staff, 'in'], function () { lastCode = ''; doCheckIn(r.person.id); }); };
+        $('result').firstChild.appendChild(bi);
+        return;
+      }
       if (!r.ok && r.person) {
         beep(false);
         var why = r.reason === 'pending' ? 'មិនទាន់អនុម័ត / Not approved yet (pending)' : 'ត្រូវបានបដិសេធ / Registration was rejected';
@@ -191,11 +222,11 @@
       if (!r.ok) { beep(false); showMsg('err', '✖', 'រកមិនឃើញ / Not found: ' + id); popup('err', '✖', 'រកមិនឃើញ / Not found', '', id); return; }
       var p = r.person;
       if (r.already) {
-        beep(false); showPerson('warn', '⚠️', 'បានចុះវត្តមានរួចហើយ / Already checked in – Day ' + S.day + ' at ' + r.at.slice(11, 16), p);
-        popup('warn', '⚠️', 'បានចុះវត្តមានរួចហើយ / Already checked in', p.nameKh, p.nameLatin + ' · Day ' + S.day + ' · ' + r.at.slice(11, 16));
+        beep(false); showPerson('warn', '⚠️', T.already + ' – Day ' + S.day + ' at ' + r.at.slice(11, 16), p);
+        popup('warn', '⚠️', T.already, p.nameKh, p.nameLatin + ' · Day ' + S.day + ' · ' + r.at.slice(11, 16));
       } else {
-        beep(true); showPerson('ok', '✅', 'ចុះវត្តមានជោគជ័យ / Checked in – Day ' + S.day + ' – ' + r.at.slice(11, 16), p, true);
-        popup('ok', '✅', 'ចុះវត្តមានជោគជ័យ / Check-in successful', p.nameKh, p.nameLatin + ' · Day ' + S.day + ' · ' + r.at.slice(11, 16));
+        beep(true); showPerson('ok', mode === 'out' ? '👋' : '✅', T.short + ' – Day ' + S.day + ' – ' + r.at.slice(11, 16), p, true, mode);
+        popup('ok', mode === 'out' ? '👋' : '✅', T.done, p.nameKh, p.nameLatin + ' · Day ' + S.day + ' · ' + r.at.slice(11, 16));
       }
       refreshCounts();
     }, function (e) { busy = false; showErr(e.message || String(e)); });
@@ -207,7 +238,7 @@
     r.appendChild(box);
   }
   function showErr(t) { showMsg('err', '✖', t); }
-  function showPerson(kind, icon, text, p, canUndo) {
+  function showPerson(kind, icon, text, p, canUndo, undoMode) {
     var r = $('result'); r.innerHTML = '';
     var box = el('div', 'result ' + kind);
     box.appendChild(el('div', 'big', icon));
@@ -216,10 +247,10 @@
     box.appendChild(el('div', '', p.nameLatin + ' · ' + p.id));
     box.appendChild(el('div', 'note', p.position + (p.detail ? ' · ' + p.detail : '')));
     box.appendChild(el('div', 'note', '☎ ' + p.phone));
-    box.appendChild(el('div', 'note', 'Day 1: ' + (p.day1 ? '✓ ' + p.day1.slice(11, 16) : '—') + ' · Day 2: ' + (p.day2 ? '✓ ' + p.day2.slice(11, 16) : '—')));
+    box.appendChild(el('div', 'note', 'Day 1: in ' + t5(p.day1) + ' · out ' + t5(p.day1Out) + '  |  Day 2: in ' + t5(p.day2) + ' · out ' + t5(p.day2Out)));
     if (canUndo) {
       var u = el('button', 'secondary', 'មិនធ្វើវិញ / Undo'); u.style.marginTop = '10px';
-      u.onclick = function () { run('undoCheckIn', [S.pin, p.id, S.day], function () { showMsg('warn', '↩', 'Undone: ' + p.nameLatin); refreshCounts(); lastCode = ''; }); };
+      u.onclick = function () { run('undoCheckIn', [S.pin, p.id, S.day, undoMode || 'in'], function () { showMsg('warn', '↩', 'Undone: ' + p.nameLatin); refreshCounts(); lastCode = ''; }); };
       box.appendChild(u);
     }
     r.appendChild(box);
@@ -293,10 +324,10 @@
         list.forEach(function (p) {
           var row = el('div', 'hit');
           var info = el('div'); info.appendChild(el('div', '', p.nameKh + ' · ' + p.nameLatin));
-          var done = S.day === 2 ? p.day2 : p.day1;
+          var done = S.mode === 'out' ? (S.day === 2 ? p.day2Out : p.day1Out) : (S.day === 2 ? p.day2 : p.day1);
           if (p.status !== 'approved') done = false;
-          info.appendChild(el('div', 'note', (p.status !== 'approved' ? '⛔ ' + p.status.toUpperCase() + ' · ' : '') + p.id + ' · ' + p.phone + ' · Day 1 ' + (p.day1 ? '✓' : '—') + ' · Day 2 ' + (p.day2 ? '✓' : '—')));
-          var b = el('button', done ? 'secondary' : '', done ? '✓' : 'Check in');
+          info.appendChild(el('div', 'note', (p.status !== 'approved' ? '⛔ ' + p.status.toUpperCase() + ' · ' : '') + p.id + ' · ' + p.phone + ' · D1 in ' + t5(p.day1) + ' out ' + t5(p.day1Out) + ' · D2 in ' + t5(p.day2) + ' out ' + t5(p.day2Out)));
+          var b = el('button', done ? 'secondary' : '', done ? '✓' : (S.mode === 'out' ? 'Check out' : 'Check in'));
           b.onclick = function () { lastCode = ''; doCheckIn(p.id); };
           row.appendChild(info); row.appendChild(b); h.appendChild(row);
         });

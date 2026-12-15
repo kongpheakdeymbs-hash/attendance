@@ -76,7 +76,7 @@
   var STAFF = (function () { try { return localStorage.getItem('lm_staff') || 'admin'; } catch (e) { return 'admin'; } })();
   var SHOW = ['Status', 'ID', 'Registered at', 'Name (Khmer)', 'Name (Latin)', 'Gender', 'Phone', 'Email', 'Position',
     'University / Institute', 'Year of study', 'Specialty', 'Workplace', 'Public / Private', 'Role',
-    'Day 1 check-in', 'Day 2 check-in', 'Email sent'];
+    'Day 1 check-in', 'Day 1 check-out', 'Day 2 check-in', 'Day 2 check-out', 'Email sent'];
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function store(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
@@ -158,6 +158,9 @@
     stat(byStatus.rejected, '⛔ Rejected');
     stat(d1 + ' / ' + byStatus.approved, 'Checked in Day 1 (22 Jan) / approved');
     stat(d2 + ' / ' + byStatus.approved, 'Checked in Day 2 (23 Jan) / approved');
+    var o1 = rows.filter(function (r) { return r[idx['Day 1 check-out']]; }).length, o2 = rows.filter(function (r) { return r[idx['Day 2 check-out']]; }).length;
+    stat(o1 + ' / ' + d1, 'Checked out Day 1 / checked in');
+    stat(o2 + ' / ' + d2, 'Checked out Day 2 / checked in');
     stat(both, 'Attended both days');
     Object.keys(byPos).sort().forEach(function (p) { stat(byPos[p], p); });
     // position filter options

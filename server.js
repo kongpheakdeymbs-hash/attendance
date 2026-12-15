@@ -96,6 +96,8 @@ INSERT OR IGNORE INTO settings VALUES ('reg_open', 'true');
   if (!cols.includes('status')) db.exec("ALTER TABLE registrations ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'");
   if (!cols.includes('decided_at')) db.exec("ALTER TABLE registrations ADD COLUMN decided_at TEXT DEFAULT ''");
   if (!cols.includes('decided_by')) db.exec("ALTER TABLE registrations ADD COLUMN decided_by TEXT DEFAULT ''");
+  for (const c of ['d1_out', 'd1_out_by', 'd2_out', 'd2_out_by'])
+    if (!cols.includes(c)) db.exec(`ALTER TABLE registrations ADD COLUMN ${c} TEXT DEFAULT ''`);
 }
 const STATUS_LABEL = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected' };
 
@@ -106,8 +108,9 @@ const EXPORT_COLS = [
   ['Position', 'position'], ['University / Institute', 'university'], ['Year of study', 'year'],
   ['Specialty', 'specialty'], ['Workplace', 'workplace'], ['Public / Private', 'sector'], ['Role', 'role'],
   ['Position (other)', 'position_other'],
-  ['Day 1 check-in', 'd1_in'], ['Day 2 check-in', 'd2_in'],
-  ['Day 1 checked in by', 'd1_in_by'], ['Day 2 checked in by', 'd2_in_by'],
+  ['Day 1 check-in', 'd1_in'], ['Day 1 check-out', 'd1_out'], ['Day 2 check-in', 'd2_in'], ['Day 2 check-out', 'd2_out'],
+  ['Day 1 checked in by', 'd1_in_by'], ['Day 1 checked out by', 'd1_out_by'],
+  ['Day 2 checked in by', 'd2_in_by'], ['Day 2 checked out by', 'd2_out_by'],
   ['Approved/rejected at', 'decided_at'], ['Approved/rejected by', 'decided_by'],
   ['Email sent', 'email_sent']
 ];
@@ -169,7 +172,7 @@ function summary(r) {
   return {
     id: r.id, nameKh: r.name_kh, nameLatin: r.name_latin, gender: r.gender, phone: r.phone, email: r.email,
     position: r.position, detail, status: r.status,
-    day1: r.d1_in, day2: r.d2_in
+    day1: r.d1_in, day2: r.d2_in, day1Out: r.d1_out || '', day2Out: r.d2_out || ''
   };
 }
 
@@ -453,13 +456,16 @@ API.staffLogin = ([pin]) => {
 
 API.lookup = ([pin, id]) => { checkPin(pin); const r = getRow(id); return r ? summary(r) : null; };
 
-API.checkIn = ([pin, id, day, staff]) => {
+/** mode: 'in' (default) or 'out'. Check-out needs a check-in on the same day first. */
+API.checkIn = ([pin, id, day, staff, mode]) => {
   checkPin(pin);
   const d = Number(day) === 2 ? 2 : 1;
-  const col = `d${d}_in`;
+  const out = mode === 'out';
+  const col = `d${d}_${out ? 'out' : 'in'}`;
   const r = getRow(id);
   if (!r) return { ok: false, reason: 'notfound' };
   if (r.status !== 'approved') return { ok: false, reason: r.status, person: summary(r) };
+  if (out && !r[`d${d}_in`]) return { ok: false, reason: 'notin', person: summary(r) };
   if (r[col]) return { ok: true, already: true, at: r[col], person: summary(r) };
   const at = now();
   db.prepare(`UPDATE registrations SET ${col}=?, ${col}_by=? WHERE id=?`).run(at, clean(staff, 60) || 'staff', r.id);
@@ -467,10 +473,10 @@ API.checkIn = ([pin, id, day, staff]) => {
   return { ok: true, already: false, at, person: summary(updated) };
 };
 
-API.undoCheckIn = ([pin, id, day]) => {
+API.undoCheckIn = ([pin, id, day, mode]) => {
   checkPin(pin);
   const d = Number(day) === 2 ? 2 : 1;
-  const col = `d${d}_in`;
+  const col = `d${d}_${mode === 'out' ? 'out' : 'in'}`;
   return db.prepare(`UPDATE registrations SET ${col}='', ${col}_by='' WHERE id=?`).run(extractId(id)).changes > 0;
 };
 
@@ -491,6 +497,7 @@ API.counts = ([pin]) => {
   checkPin(pin);
   return db.prepare(`SELECT COUNT(*) total,
     SUM(d1_in<>'') day1, SUM(d2_in<>'') day2, SUM(d1_in<>'' AND d2_in<>'') both,
+    SUM(d1_out<>'') day1out, SUM(d2_out<>'') day2out,
     SUM(status='approved') approved, SUM(status='pending') pending FROM registrations`).get();
 };
 
