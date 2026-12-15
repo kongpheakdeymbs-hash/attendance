@@ -37,6 +37,8 @@
           <option value="d1">Attended Day 1</option><option value="d2">Attended Day 2</option>
           <option value="both">Attended both days</option><option value="none">Not attended</option>
           <option value="d1only">Day 1 only</option><option value="d2only">Day 2 only</option>
+          <option value="o1">Checked out Day 1</option><option value="o2">Checked out Day 2</option>
+          <option value="no1">In but not out – Day 1</option><option value="no2">In but not out – Day 2</option>
         </select>
       </div>
       <div class="row" style="margin-top:10px">
@@ -134,6 +136,9 @@
       var a = !!r[idx['Day 1 check-in']], b = !!r[idx['Day 2 check-in']];
       if (att === 'd1' && !a) return false; if (att === 'd2' && !b) return false;
       if (att === 'both' && !(a && b)) return false; if (att === 'none' && (a || b)) return false;
+      var o1 = !!r[idx['Day 1 check-out']], o2 = !!r[idx['Day 2 check-out']];
+      if (att === 'o1' && !o1) return false; if (att === 'o2' && !o2) return false;
+      if (att === 'no1' && !(a && !o1)) return false; if (att === 'no2' && !(b && !o2)) return false;
       if (att === 'd1only' && !(a && !b)) return false; if (att === 'd2only' && !(b && !a)) return false;
       return true;
     }).sort(function (x, y) { return x[sortCol] < y[sortCol] ? -sortDir : x[sortCol] > y[sortCol] ? sortDir : 0; });
