@@ -4,13 +4,49 @@
   <script src="/rpc.js"></script>
   <meta charset="utf-8">
   <?!= include('Styles'); ?>
-  <style> .tablewrap { overflow:auto; max-height:70vh; border:1px solid var(--line); border-radius:10px; background:#fff; } </style>
+  <style> .tablewrap { overflow:auto; max-height:70vh; border:1px solid var(--line); border-radius:10px; background:var(--card); } </style>
+  <script>
+    // Dark / light mode for the dashboard (remembered on this device; first visit follows the device setting).
+    (function () {
+      var t; try { t = localStorage.getItem('lm_theme'); } catch (e) {}
+      if (!t) t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      if (t === 'dark') document.documentElement.classList.add('dark');
+    })();
+  </script>
+  <style>
+    header.hero > .themebtn { position:absolute; right:16px; top:50%; transform:translateY(-50%); z-index:2; background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.3); color:#fff; padding:7px 12px; font-size:14px; }
+    .themebtn:hover { background:rgba(255,255,255,.26); }
+    header.hero.compact h1 { padding-right:140px; }
+    html.dark { color-scheme:dark;
+      --brand:#7FB2F5; --brand2:#5B9BEF; --brand-50:#16253B; --brand-100:#22385A;
+      --bg:#0D1522; --card:#152033; --text:#E3EAF4; --muted:#93A3B8; --line:#26354B;
+      --ok:#4CC38A; --ok-bg:#12301F; --warn:#F0B54A; --warn-bg:#33270F; --err:#F07B7B; --err-bg:#3A1717;
+      --shadow:0 1px 2px rgba(0,0,0,.3), 0 4px 16px rgba(0,0,0,.25); }
+    html.dark .topbar { background:#111B2A; }
+    html.dark .brandname b { color:#E3EAF4; }
+    html.dark header.hero { background:linear-gradient(135deg,#0A2A5A 0%,#0B3B7E 50%,#14549F 100%); }
+    html.dark input[type=text], html.dark input[type=email], html.dark input[type=password], html.dark select { background:#0F1A2A; border-color:#2C3E57; }
+    html.dark input::placeholder { color:#6F8099; }
+    html.dark button, html.dark .btn { background:#1F5FB8; color:#fff; }
+    html.dark button:hover, html.dark .btn:hover { background:#2A6FCB; }
+    html.dark button.secondary, html.dark .btn.secondary { background:#1A2740; color:#BFD6F6; border:1px solid #2C3E57; }
+    html.dark button.secondary:hover, html.dark .btn.secondary:hover { background:#22324F; }
+    html.dark button.success { background:#1E8A57; } html.dark button.danger { background:#B83A3A; }
+    html.dark .themebtn { background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.25); }
+    html.dark th { background:#1A273B; }
+    html.dark tbody tr:hover td { background:#1A2740; }
+    html.dark .pill.no { background:#22324A; }
+    html.dark .stat { background:var(--card); }
+    html.dark .alert.err { border-color:#5A2525; } html.dark .alert.ok { border-color:#1F4A33; } html.dark .alert.warn { border-color:#5A4518; }
+    html.dark a { color:#8BBCF7; }
+  </style>
 </head>
 <body>
 <?!= include('Brand'); ?>
 <div class="wrap wide">
   <header class="hero compact">
     <h1>Registrations dashboard · ផ្ទាំងគ្រប់គ្រង</h1>
+    <button type="button" class="themebtn" id="themeBtn" onclick="toggleTheme()"></button>
   </header>
 
   <div class="card" id="login" style="max-width:420px">
@@ -103,10 +139,10 @@
     var to = $('testTo').value.trim(); if (!to) { $('testTo').focus(); return; }
     $('testBtn').disabled = true; $('testMsg').textContent = 'Sending…'; $('testMsg').style.color = '';
     google.script.run.withSuccessHandler(function () {
-      $('testBtn').disabled = false; $('testMsg').style.color = '#0F6640';
+      $('testBtn').disabled = false; $('testMsg').style.color = 'var(--ok)';
       $('testMsg').textContent = '✓ Sent. Check the inbox (and Spam) of ' + to + '.';
     }).withFailureHandler(function (e) {
-      $('testBtn').disabled = false; $('testMsg').style.color = '#B42318'; $('testMsg').textContent = '✖ ' + e.message;
+      $('testBtn').disabled = false; $('testMsg').style.color = 'var(--err)'; $('testMsg').textContent = '✖ ' + e.message;
     }).testEmail(PIN, to);
   }
   function alertBox(t) { $('stats').innerHTML = ''; $('stats').appendChild(el('div', 'alert err', t)); }
@@ -176,9 +212,9 @@
     var bs = $('backupState'), bk = D.backup || {};
     bs.innerHTML = '';
     if (bk.on) {
-      if (bk.error) { bs.style.color = '#B42318'; bs.textContent = '☁ Backup to Google Sheet is not working: ' + bk.error; }
+      if (bk.error) { bs.style.color = 'var(--err)'; bs.textContent = '☁ Backup to Google Sheet is not working: ' + bk.error; }
       else if (bk.ok) {
-        bs.style.color = '#0F6640';
+        bs.style.color = 'var(--ok)';
         bs.appendChild(document.createTextNode('☁ Backed up to Google Sheet (' + bk.rows + ' rows, ' + new Date(bk.ok).toLocaleTimeString() + ') '));
         if (bk.url) { var a = el('a', '', 'Open backup sheet'); a.href = bk.url; a.target = '_blank'; bs.appendChild(a); }
       } else { bs.style.color = ''; bs.textContent = '☁ Backup starting…'; }
@@ -186,7 +222,7 @@
     // email status
     // Only shown when email is not working.
     $('mailState').textContent = D.emailOn ? '' : '✉ Email is OFF' + (D.emailWarn ? ': ' + D.emailWarn : ' (set GMAIL_SCRIPT_URL and GMAIL_SCRIPT_SECRET in Railway)');
-    $('mailState').style.color = D.emailOn ? '#0F6640' : '#B42318';
+    $('mailState').style.color = D.emailOn ? 'var(--ok)' : 'var(--err)';
     var queued = D.rows.some(function (r) { return r[idx['Email sent']] === 'QUEUED'; });
     clearTimeout(window._qt); if (queued) window._qt = setTimeout(load, 4000);
     // registration toggle
@@ -207,7 +243,7 @@
         else if (h === 'Email sent') {
           if (!v) td.textContent = status === 'approved' ? 'Not sent' : '';
           else if (v === 'QUEUED') td.appendChild(el('span', 'pill', '⏳ Sending…'));
-          else if (v.indexOf('FAILED') === 0) { var f = el('span', 'pill no', '✖ Failed'); f.title = v; f.style.color = '#B42318'; td.appendChild(f); td.appendChild(el('div', 'note', v.slice(8, 120))); }
+          else if (v.indexOf('FAILED') === 0) { var f = el('span', 'pill no', '✖ Failed'); f.title = v; f.style.color = 'var(--err)'; td.appendChild(f); td.appendChild(el('div', 'note', v.slice(8, 120))); }
           else td.appendChild(el('span', 'pill yes', '✓ ' + v.slice(5, 16)));
         }
         else if (h.indexOf('check-') > 0) td.appendChild(el('span', 'pill ' + (v ? 'yes' : 'no'), v ? '✓ ' + v.slice(11, 16) : '—'));
@@ -227,7 +263,7 @@
         google.script.run.withSuccessHandler(function () { b.textContent = 'Sent ✓'; load(); })
           .withFailureHandler(function (e) { b.disabled = false; b.textContent = 'Failed'; b.title = e.message; window.alert(e.message); }).resendTicket(PIN, r[idx['ID']]);
       };
-      var del = el('button', 'secondary', 'Delete'); del.style.cssText = 'padding:5px 9px;font-size:12px;margin-left:4px;color:#c5221f';
+      var del = el('button', 'secondary', 'Delete'); del.style.cssText = 'padding:5px 9px;font-size:12px;margin-left:4px;color:var(--err)';
       del.onclick = function () {
         if (!confirm('Delete ' + r[idx['Name (Latin)']] + ' (' + r[idx['ID']] + ')? This cannot be undone.')) return;
         google.script.run.withSuccessHandler(load).deleteRegistration(PIN, r[idx['ID']]);
@@ -287,12 +323,19 @@
     document.body.appendChild(a); a.click(); a.remove();
   }
 
+  function themeLabel() { $('themeBtn').textContent = document.documentElement.classList.contains('dark') ? '☀️ Light mode' : '🌙 Dark mode'; }
+  function toggleTheme() {
+    var dark = document.documentElement.classList.toggle('dark');
+    try { localStorage.setItem('lm_theme', dark ? 'dark' : 'light'); } catch (e) {}
+    themeLabel();
+  }
+  themeLabel();
   $('pin').addEventListener('keydown', function (e) { if (e.key === 'Enter') login(); });
   if (getS('lm_pin')) login(true);
 </script>
 <div id="cardModal" class="hidden" onclick="if (event.target === this) closeCard()"
      style="position:fixed;inset:0;background:rgba(15,35,64,.6);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px">
-  <div style="background:#fff;border-radius:14px;max-width:440px;width:100%;max-height:96vh;overflow:auto;padding:16px;text-align:center">
+  <div style="background:var(--card);color:var(--text);border-radius:14px;max-width:440px;width:100%;max-height:96vh;overflow:auto;padding:16px;text-align:center">
     <div id="cmName" style="font-weight:700;font-size:17px"></div>
     <div id="cmEmail" class="note" style="margin:2px 0 10px"></div>
     <img id="cmImg" alt="QR card" style="width:100%;max-width:400px;border-radius:10px;box-shadow:0 4px 16px rgba(15,35,64,.18);background:#f4f7fb;min-height:200px">
