@@ -40,6 +40,15 @@ if (!PIN_OK) {
   console.error('STAFF_PIN is not set (needs at least 4 digits). Staff check-in and admin are LOCKED until you set it.');
 }
 
+// Accepts https://t.me/x, t.me/x, @x or x and returns a full https link (or '' when empty).
+function tgLink(v) {
+  v = String(v || '').trim().replace(/^["']|["']$/g, '');
+  if (!v) return '';
+  if (/^https?:\/\//i.test(v)) return v;
+  if (/^(t\.me|telegram\.me)\//i.test(v)) return 'https://' + v;
+  return 'https://t.me/' + v.replace(/^@/, '');
+}
+
 const CONFIG = {
   TIMEZONE: 'Asia/Phnom_Penh',
   DAY1: '2027-01-22',
@@ -55,7 +64,7 @@ const CONFIG = {
   AGENDA_URL: ENV.AGENDA_URL || '',
   // Buttons under the pass on the approved ticket page (empty = button hidden).
   TICKET_AGENDA_URL: ENV.AGENDA_URL || '/agenda.pdf',
-  TELEGRAM_URL: ENV.TELEGRAM_URL || '',
+  TELEGRAM_URL: tgLink(ENV.TELEGRAM_URL || ENV.TELEGRAM_LINK || ENV.TELEGRAM || ''),
   EVENT_FACEBOOK_URL: ENV.EVENT_FACEBOOK_URL || 'https://www.facebook.com/share/1J69jebdvm/?mibextid=wwXIfr'
 };
 
@@ -63,6 +72,7 @@ const CONFIG = {
 fs.mkdirSync(DATA_DIR, { recursive: true });
 const db = new Database(path.join(DATA_DIR, 'workshop.db'));
 console.log('Volume check: RAILWAY_VOLUME_MOUNT_PATH=' + (ENV.RAILWAY_VOLUME_MOUNT_PATH || '(none)') + ', ' + DATA_DIR + ' mounted=' + isMounted(DATA_DIR));
+console.log('Telegram button: ' + (CONFIG.TELEGRAM_URL || 'OFF (set TELEGRAM_URL in Railway Variables)'));
 console.log('Database: ' + path.join(DATA_DIR, 'workshop.db') + (DATA_AT_RISK
   ? (ENV.GMAIL_SCRIPT_URL ? '  (no Railway volume: relying on the Google Sheet backup)'
     : '  !!! NO RAILWAY VOLUME: registrations will be DELETED on the next deploy. Add a volume (see RAILWAY.md).')
