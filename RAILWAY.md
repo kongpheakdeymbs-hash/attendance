@@ -20,7 +20,8 @@ Without the volume, every redeploy deletes the database.
 | `PUBLIC_URL` | your public address from step 4, e.g. `https://attendance-production.up.railway.app` (no trailing slash) |
 | `GMAIL_SCRIPT_URL` | the Web app URL of the Google Apps Script mail sender (see "Email" below) |
 | `GMAIL_SCRIPT_SECRET` | the same secret word you typed in the script |
-| `AGENDA_URL` | optional: agenda link |
+| `AGENDA_URL` | optional: agenda link (the ticket page uses /agenda.pdf when empty) |
+| `TELEGRAM_URL` | optional: Telegram channel link for the button on the ticket page |
 
 You don't need to set `PORT` or `DATA_DIR`.
 

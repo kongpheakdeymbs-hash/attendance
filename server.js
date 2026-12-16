@@ -52,7 +52,11 @@ const CONFIG = {
   CONTACT_PHONE: '085 222 565',
   CONTACT_EMAIL: 'luangme.hospital@gmail.com',
   FACEBOOK_URL: 'https://www.facebook.com/share/19KTob2PWk/?mibextid=wwXIfr',
-  AGENDA_URL: ENV.AGENDA_URL || ''
+  AGENDA_URL: ENV.AGENDA_URL || '',
+  // Buttons under the pass on the approved ticket page (empty = button hidden).
+  TICKET_AGENDA_URL: ENV.AGENDA_URL || '/agenda.pdf',
+  TELEGRAM_URL: ENV.TELEGRAM_URL || '',
+  EVENT_FACEBOOK_URL: ENV.EVENT_FACEBOOK_URL || 'https://www.facebook.com/share/1J69jebdvm/?mibextid=wwXIfr'
 };
 
 // ------------------------------------------------------------- database

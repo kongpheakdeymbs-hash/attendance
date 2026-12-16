@@ -4,6 +4,12 @@
   <script src="/rpc.js"></script>
   <meta charset="utf-8">
   <?!= include('Styles'); ?>
+  <style>
+    .tlinks { display:grid; gap:10px; margin:16px auto 4px; max-width:360px; }
+    .tlinks .btn { display:flex; margin:0; }
+    .tlinks .tg { background:#229ED9; } .tlinks .fb { background:#1877F2; }
+    .tlinks .tg:hover, .tlinks .fb:hover { filter:brightness(.92); }
+  </style>
 </head>
 <body>
 <?!= include('Brand'); ?>
@@ -22,6 +28,11 @@
 <script>
   var APP_URL = <?= appUrl ?>;
   var ID = <?= params.id || '' ?>;
+  var LINKS = [
+    [<?= cfg.TICKET_AGENDA_URL ?>, '📄 កម្មវិធី / Agenda'],
+    [<?= cfg.TELEGRAM_URL ?>, '✈️ Telegram Channel', 'tg'],
+    [<?= cfg.EVENT_FACEBOOK_URL ?>, 'ⓕ Facebook Page', 'fb']
+  ];
   var box = document.getElementById('t');
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
   google.script.run.withSuccessHandler(function (t) {
@@ -52,6 +63,13 @@
     };
     box.appendChild(img);
     box.appendChild(dl);
+    var links = el('div', 'tlinks');
+    LINKS.forEach(function (l) {
+      if (!l[0]) return;
+      var a = el('a', 'btn' + (l[2] ? ' ' + l[2] : ''), l[1]); a.href = l[0]; a.target = '_blank'; a.rel = 'noopener';
+      links.appendChild(a);
+    });
+    if (links.children.length) box.appendChild(links);
     box.appendChild(el('div', 'code', t.id));
     box.appendChild(el('p', 'note', 'សូមបង្ហាញប័ណ្ណ QR នេះនៅតុចុះឈ្មោះ ពេលមកដល់ ទាំងថ្ងៃទី២២ និងថ្ងៃទី២៣ / Show this pass at the desk when you arrive, on both days.'));
   }).withFailureHandler(function () {
