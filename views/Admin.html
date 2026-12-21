@@ -42,8 +42,18 @@
     html.dark .alert.err { border-color:#5A2525; } html.dark .alert.ok { border-color:#1F4A33; } html.dark .alert.warn { border-color:#5A4518; }
     html.dark a { color:#8BBCF7; }
   </style>
+  <style>
+    /* Sign-in screen: box in the middle of the page */
+    body.signin header.hero { display:none; }
+    body.signin .wrap { min-height:calc(100vh - 82px); min-height:calc(100dvh - 82px); display:flex; flex-direction:column; justify-content:center; padding-top:16px; padding-bottom:16px; }
+    body.signin #login { width:100%; max-width:420px; margin:0 auto; }
+    #login .lhead { text-align:center; margin:0 0 6px; }
+    #login .lhead .ic { width:56px; height:56px; border-radius:50%; display:grid; place-items:center; margin:0 auto 8px; background:var(--brand-50); font-size:26px; }
+    #login .lhead b { display:block; font-size:18px; color:var(--brand); font-family:'Kantumruy Pro',sans-serif; }
+    #login .lhead span { font-size:13.5px; color:var(--muted); }
+  </style>
 </head>
-<body>
+<body class="signin">
 <?!= include('Brand'); ?>
 <div class="wrap wide">
   <header class="hero compact">
@@ -52,7 +62,8 @@
     <button type="button" class="themebtn outbtn hidden" id="outBtn" onclick="logout()">⎋ Sign out</button>
   </header>
 
-  <div class="card" id="login" style="max-width:420px">
+  <div class="card" id="login">
+    <div class="lhead"><div class="ic">🔒</div><b>ផ្ទាំងគ្រប់គ្រង / Admin</b><span>Registrations dashboard</span></div>
     <label class="q" for="user">ឈ្មោះអ្នកប្រើ <span class="en">/ Username</span></label>
     <input type="text" id="user" autocomplete="username" autocapitalize="none" spellcheck="false">
     <label class="q" for="pin">ពាក្យសម្ងាត់ <span class="en">/ Password</span></label>
@@ -137,7 +148,7 @@
     google.script.run.withSuccessHandler(function (d) {
       PIN = token; store('lm_token', token); D = d;
       try { STAFF = JSON.parse(atob(token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).u || STAFF; } catch (e) {}
-      $('login').classList.add('hidden'); $('main').classList.remove('hidden'); $('outBtn').classList.remove('hidden');
+      $('login').classList.add('hidden'); document.body.classList.remove('signin'); $('main').classList.remove('hidden'); $('outBtn').classList.remove('hidden');
       init(); render();
     }).withFailureHandler(function (e) {
       store('lm_token', null);

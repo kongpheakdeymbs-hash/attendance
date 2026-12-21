@@ -62,8 +62,18 @@
     .popopt { display:flex; align-items:center; gap:8px; margin-top:10px; font-size:14px; color:var(--muted); cursor:pointer; }
     .popopt input { width:18px; height:18px; accent-color:var(--brand); margin:0; }
   </style>
+  <style>
+    /* Sign-in screen: box in the middle of the page */
+    body.signin header.hero { display:none; }
+    body.signin .wrap { min-height:calc(100vh - 82px); min-height:calc(100dvh - 82px); display:flex; flex-direction:column; justify-content:center; padding-top:16px; padding-bottom:16px; }
+    body.signin #login { width:100%; max-width:420px; margin:0 auto; }
+    #login .lhead { text-align:center; margin:0 0 6px; }
+    #login .lhead .ic { width:56px; height:56px; border-radius:50%; display:grid; place-items:center; margin:0 auto 8px; background:var(--brand-50); font-size:26px; }
+    #login .lhead b { display:block; font-size:18px; color:var(--brand); font-family:'Kantumruy Pro',sans-serif; }
+    #login .lhead span { font-size:13.5px; color:var(--muted); }
+  </style>
 </head>
-<body>
+<body class="signin">
 <?!= include('Brand'); ?>
 <div class="wrap ckwrap">
   <header class="hero compact">
@@ -73,6 +83,7 @@
 
   <!-- Login -->
   <div class="card" id="login">
+    <div class="lhead"><div class="ic">🔒</div><b>ចុះវត្តមាន / Check-in</b><span>Staff sign in</span></div>
     <label class="q" for="user">ឈ្មោះអ្នកប្រើ <span class="en">/ Username</span></label>
     <input type="text" id="user" autocomplete="username" autocapitalize="none" spellcheck="false">
     <label class="q" for="pin">ពាក្យសម្ងាត់ <span class="en">/ Password</span></label>
@@ -147,7 +158,7 @@
       setDay(saved ? Number(saved) : r.suggestedDay, true);
       setMode(sessionStorage.getItem('lm_mode') || 'in', true);
       $('dayNote').textContent = 'ថ្ងៃនេះ / Today: ' + r.today + (r.eventDays.indexOf(r.today) < 0 ? '  (not an event day – choose the day manually)' : '');
-      $('login').classList.add('hidden'); $('main').classList.remove('hidden');
+      $('login').classList.add('hidden'); document.body.classList.remove('signin'); $('main').classList.remove('hidden');
       refreshCounts();
       if (URL_ID) { doCheckIn(URL_ID); URL_ID = ''; }
       else $('code').focus();
