@@ -73,10 +73,10 @@
 
   <!-- Login -->
   <div class="card" id="login">
-    <label class="q" for="pin">លេខសម្ងាត់បុគ្គលិក <span class="en">/ Staff PIN</span></label>
-    <input type="password" id="pin" inputmode="numeric" autocomplete="off">
-    <label class="q" for="staff">ឈ្មោះបុគ្គលិក <span class="en">/ Your name (optional)</span></label>
-    <input type="text" id="staff">
+    <label class="q" for="user">ឈ្មោះអ្នកប្រើ <span class="en">/ Username</span></label>
+    <input type="text" id="user" autocomplete="username" autocapitalize="none" spellcheck="false">
+    <label class="q" for="pin">ពាក្យសម្ងាត់ <span class="en">/ Password</span></label>
+    <input type="password" id="pin" autocomplete="current-password">
     <div id="loginErr" class="alert err hidden"></div>
     <button class="block" style="margin-top:14px" onclick="login()">ចូល / Sign in</button>
   </div>
@@ -132,11 +132,16 @@
   }
 
   function login(silent) {
-    var pin = silent ? load('lm_pin') : $('pin').value.trim();
-    var staff = silent ? (load('lm_staff') || '') : $('staff').value.trim();
-    if (!pin) return;
-    run('staffLogin', [pin], function (r) {
-      S.pin = pin; S.staff = staff; store('lm_pin', pin); store('lm_staff', staff);
+    if (silent) return enter(load('lm_token'), true);
+    var u = $('user').value.trim(), pw = $('pin').value;
+    if (!u || !pw) { $('loginErr').textContent = 'សូមបញ្ចូលឈ្មោះអ្នកប្រើ និងពាក្យសម្ងាត់ / Enter your username and password'; $('loginErr').classList.remove('hidden'); return; }
+    run('login', [u, pw], function (r) { $('pin').value = ''; enter(r.token, false); },
+      function (e) { $('loginErr').textContent = e.message || String(e); $('loginErr').classList.remove('hidden'); });
+  }
+  function enter(token, silent) {
+    if (!token) return;
+    run('staffLogin', [token], function (r) {
+      S.pin = token; S.staff = r.user; store('lm_token', token);
       $('popOn').checked = load('lm_pop') !== '0';
       var saved = sessionStorage.getItem('lm_day');
       setDay(saved ? Number(saved) : r.suggestedDay, true);
@@ -147,11 +152,11 @@
       if (URL_ID) { doCheckIn(URL_ID); URL_ID = ''; }
       else $('code').focus();
     }, function (e) {
-      store('lm_pin', null);
+      store('lm_token', null);
       if (!silent) { $('loginErr').textContent = e.message || String(e); $('loginErr').classList.remove('hidden'); }
     });
   }
-  function logout() { store('lm_pin', null); location.href = APP_URL + '?page=checkin'; }
+  function logout() { store('lm_token', null); location.href = APP_URL + '?page=checkin'; }
   var lastCode = '';
 
   function setMode(m, quiet) {
@@ -336,7 +341,9 @@
   });
   $('pin').addEventListener('keydown', function (e) { if (e.key === 'Enter') login(); });
 
-  if (load('lm_pin')) login(true);
+  store('lm_pin', null);
+  $('user').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('pin').focus(); });
+  if (load('lm_token')) login(true);
 </script>
 </body>
 </html>

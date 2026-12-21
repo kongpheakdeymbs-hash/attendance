@@ -16,7 +16,9 @@
   <style>
     header.hero > .themebtn { position:absolute; right:16px; top:50%; transform:translateY(-50%); z-index:2; background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.3); color:#fff; padding:7px 12px; font-size:14px; }
     .themebtn:hover { background:rgba(255,255,255,.26); }
-    header.hero.compact h1 { padding-right:140px; }
+    header.hero.compact h1 { padding-right:270px; }
+    header.hero > .outbtn { right:150px; }
+    @media (max-width:560px) { header.hero.compact h1 { padding-right:0; padding-bottom:44px; } header.hero > .themebtn { top:auto; bottom:12px; transform:none; } }
     html.dark { color-scheme:dark;
       --brand:#7FB2F5; --brand2:#5B9BEF; --brand-50:#16253B; --brand-100:#22385A;
       --bg:#0D1522; --card:#152033; --text:#E3EAF4; --muted:#93A3B8; --line:#26354B;
@@ -47,11 +49,14 @@
   <header class="hero compact">
     <h1>Registrations dashboard · ផ្ទាំងគ្រប់គ្រង</h1>
     <button type="button" class="themebtn" id="themeBtn" onclick="toggleTheme()"></button>
+    <button type="button" class="themebtn outbtn hidden" id="outBtn" onclick="logout()">⎋ Sign out</button>
   </header>
 
   <div class="card" id="login" style="max-width:420px">
-    <label class="q" for="pin">Staff PIN</label>
-    <input type="password" id="pin" inputmode="numeric">
+    <label class="q" for="user">ឈ្មោះអ្នកប្រើ <span class="en">/ Username</span></label>
+    <input type="text" id="user" autocomplete="username" autocapitalize="none" spellcheck="false">
+    <label class="q" for="pin">ពាក្យសម្ងាត់ <span class="en">/ Password</span></label>
+    <input type="password" id="pin" autocomplete="current-password">
     <div id="loginErr" class="alert err hidden"></div>
     <button class="block" style="margin-top:14px" onclick="login()">Sign in</button>
   </div>
@@ -121,17 +126,25 @@
   function getS(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 
   function login(silent) {
-    var pin = silent ? getS('lm_pin') : $('pin').value.trim();
-    if (!pin) return;
+    if (silent) return enter(getS('lm_token'), true);
+    var u = $('user').value.trim(), pw = $('pin').value;
+    if (!u || !pw) { $('loginErr').textContent = 'Enter your username and password'; $('loginErr').classList.remove('hidden'); return; }
+    google.script.run.withSuccessHandler(function (r) { $('pin').value = ''; enter(r.token, false); })
+      .withFailureHandler(function (e) { $('loginErr').textContent = e.message; $('loginErr').classList.remove('hidden'); }).login(u, pw);
+  }
+  function enter(token, silent) {
+    if (!token) return;
     google.script.run.withSuccessHandler(function (d) {
-      PIN = pin; store('lm_pin', pin); D = d;
-      $('login').classList.add('hidden'); $('main').classList.remove('hidden');
+      PIN = token; store('lm_token', token); D = d;
+      try { STAFF = JSON.parse(atob(token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).u || STAFF; } catch (e) {}
+      $('login').classList.add('hidden'); $('main').classList.remove('hidden'); $('outBtn').classList.remove('hidden');
       init(); render();
     }).withFailureHandler(function (e) {
-      store('lm_pin', null);
+      store('lm_token', null);
       if (!silent) { $('loginErr').textContent = e.message; $('loginErr').classList.remove('hidden'); }
-    }).adminData(pin);
+    }).adminData(token);
   }
+  function logout() { store('lm_token', null); location.reload(); }
   function load() {
     google.script.run.withSuccessHandler(function (d) { D = d; render(); }).withFailureHandler(function (e) { alertBox(e.message); }).adminData(PIN);
   }
@@ -331,7 +344,9 @@
   }
   themeLabel();
   $('pin').addEventListener('keydown', function (e) { if (e.key === 'Enter') login(); });
-  if (getS('lm_pin')) login(true);
+  store('lm_pin', null);
+  $('user').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('pin').focus(); });
+  if (getS('lm_token')) login(true);
 </script>
 <div id="cardModal" class="hidden" onclick="if (event.target === this) closeCard()"
      style="position:fixed;inset:0;background:rgba(15,35,64,.6);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px">

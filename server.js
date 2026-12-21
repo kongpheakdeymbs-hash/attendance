@@ -4,8 +4,8 @@
  *
  * Pages:  /                         registration form (Khmer + English)
  *         /?page=ticket&id=LM27-..  registrant's QR ticket
- *         /?page=checkin            staff check-in (PIN)
- *         /?page=admin              staff dashboard, CSV / Excel export (PIN)
+ *         /?page=checkin            staff check-in (username + password)
+ *         /?page=admin              staff dashboard, CSV / Excel export (admin username + password)
  */
 'use strict';
 const express = require('express');
@@ -33,12 +33,36 @@ function isMounted(dir) {
 }
 const ON_RAILWAY = !!(ENV.RAILWAY_ENVIRONMENT || ENV.RAILWAY_PROJECT_ID || ENV.RAILWAY_SERVICE_ID);
 const DATA_AT_RISK = ON_RAILWAY && !ENV.RAILWAY_VOLUME_MOUNT_PATH && !isMounted(DATA_DIR);
+// ------------------------------------------------------------- staff accounts
+// Admin and check-in pages need a username + password. Accounts come only from Railway Variables:
+//   ADMIN_USERNAME + ADMIN_PASSWORD   -> admin dashboard and check-in
+//   STAFF_USERNAME + STAFF_PASSWORD   -> check-in only
+//   STAFF_ACCOUNTS = "name1:pass1,name2:pass2"  -> more check-in accounts (optional)
+// If no admin account is set, the old STAFF_PIN still works as the password for username "admin".
 const STAFF_PIN = ENV.STAFF_PIN || '';
-const PIN_OK = STAFF_PIN.length >= 4;
-if (!PIN_OK) {
-  // Keep the public form running; staff and admin pages stay locked until a PIN is set.
-  console.error('STAFF_PIN is not set (needs at least 4 digits). Staff check-in and admin are LOCKED until you set it.');
+const ACCOUNTS = {};
+function addAccount(user, pass, role) {
+  user = String(user || '').trim().toLowerCase(); pass = String(pass || '');
+  if (!user || pass.length < 4) return;
+  if (!ACCOUNTS[user] || role === 'admin') ACCOUNTS[user] = { pass, role };
 }
+addAccount(ENV.ADMIN_USERNAME, ENV.ADMIN_PASSWORD, 'admin');
+if (!Object.values(ACCOUNTS).some(a => a.role === 'admin') && STAFF_PIN.length >= 4) addAccount('admin', STAFF_PIN, 'admin');
+addAccount(ENV.STAFF_USERNAME, ENV.STAFF_PASSWORD, 'staff');
+String(ENV.STAFF_ACCOUNTS || '').split(',').forEach(x => { const i = x.indexOf(':'); if (i > 0) addAccount(x.slice(0, i), x.slice(i + 1), 'staff'); });
+const AUTH_OK = Object.keys(ACCOUNTS).length > 0;
+console.log('Staff accounts: ' + (AUTH_OK ? Object.entries(ACCOUNTS).map(([u, a]) => u + ' (' + a.role + ')').join(', ')
+  : 'NONE. Set ADMIN_USERNAME + ADMIN_PASSWORD in Railway Variables. Admin and check-in are LOCKED.'));
+// Sign-in tokens are signed with a key made from the accounts, so changing a password signs everyone out.
+const AUTH_KEY = crypto.createHash('sha256').update('lm-auth|' + JSON.stringify(ACCOUNTS) + '|' + (ENV.GMAIL_SCRIPT_SECRET || '')).digest();
+const TOKEN_DAYS = 30;
+const sign = s => crypto.createHmac('sha256', AUTH_KEY).update(s).digest('base64url');
+function makeToken(user, role) {
+  const body = Buffer.from(JSON.stringify({ u: user, r: role, e: Date.now() + TOKEN_DAYS * 864e5 })).toString('base64url');
+  return body + '.' + sign(body);
+}
+const FAILS = new Map(); // ip -> { n, t }
+function safeEq(a, b) { a = Buffer.from(String(a)); b = Buffer.from(String(b)); return a.length === b.length && crypto.timingSafeEqual(a, b); }
 
 // Accepts https://t.me/x, t.me/x, @x or x and returns a full https link (or '' when empty).
 function tgLink(v) {
@@ -164,10 +188,17 @@ function extractId(raw) {
 }
 const getRow = id => db.prepare('SELECT * FROM registrations WHERE id=?').get(extractId(id));
 
-function checkPin(pin) {
-  if (!PIN_OK) throw new UserError('Staff PIN is not set on the server yet. Add STAFF_PIN in Railway → Variables and redeploy.');
-  const a = Buffer.from(String(pin || '')), b = Buffer.from(STAFF_PIN);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw new UserError('Wrong PIN / លេខសម្ងាត់មិនត្រឹមត្រូវ');
+/** Checks a sign-in token; role 'admin' pages need an admin account. Returns { u, r }. */
+function checkPin(token, need) {
+  if (!AUTH_OK) throw new UserError('No staff accounts yet. Add ADMIN_USERNAME and ADMIN_PASSWORD in Railway → Variables.');
+  const t = String(token || ''), i = t.lastIndexOf('.');
+  let who = null;
+  if (i > 0 && safeEq(sign(t.slice(0, i)), t.slice(i + 1))) {
+    try { who = JSON.parse(Buffer.from(t.slice(0, i), 'base64url').toString()); } catch (e) { who = null; }
+  }
+  if (!who || who.e < Date.now() || !ACCOUNTS[who.u] || ACCOUNTS[who.u].role !== who.r) throw new UserError('Please sign in again / សូមចូលម្តងទៀត');
+  if (need === 'admin' && who.r !== 'admin') throw new UserError('This account cannot open the admin dashboard / គណនីនេះមិនអាចចូលផ្ទាំងគ្រប់គ្រងបានទេ');
+  return who;
 }
 class UserError extends Error {}
 
@@ -467,10 +498,23 @@ API.getTicket = ([id]) => {
   return r ? { id: r.id, nameKh: r.name_kh, nameLatin: r.name_latin, position: r.position, status: r.status } : null;
 };
 
+API.login = ([username, password], req) => {
+  if (!AUTH_OK) throw new UserError('No staff accounts yet. Add ADMIN_USERNAME and ADMIN_PASSWORD in Railway → Variables.');
+  const ip = req.ip || '', f = FAILS.get(ip), now = Date.now();
+  if (f && f.n >= 10 && now - f.t < 15 * 60e3) throw new UserError('Too many tries. Wait 15 minutes. / ព្យាយាមច្រើនដងពេក សូមរង់ចាំ ១៥ នាទី');
+  const user = String(username || '').trim().toLowerCase(), a = ACCOUNTS[user];
+  if (!a || !safeEq(a.pass, String(password || ''))) {
+    FAILS.set(ip, { n: (f && now - f.t < 15 * 60e3 ? f.n : 0) + 1, t: now });
+    throw new UserError('Wrong username or password / ឈ្មោះអ្នកប្រើ ឬពាក្យសម្ងាត់មិនត្រឹមត្រូវ');
+  }
+  FAILS.delete(ip);
+  return { token: makeToken(user, a.role), user, role: a.role };
+};
+
 API.staffLogin = ([pin]) => {
-  checkPin(pin);
+  const who = checkPin(pin);
   const t = today();
-  return { ok: true, today: t, suggestedDay: t === CONFIG.DAY2 ? 2 : 1, eventDays: [CONFIG.DAY1, CONFIG.DAY2] };
+  return { ok: true, user: who.u, role: who.r, today: t, suggestedDay: t === CONFIG.DAY2 ? 2 : 1, eventDays: [CONFIG.DAY1, CONFIG.DAY2] };
 };
 
 API.lookup = ([pin, id]) => { checkPin(pin); const r = getRow(id); return r ? summary(r) : null; };
@@ -521,7 +565,7 @@ API.counts = ([pin]) => {
 };
 
 API.adminData = ([pin]) => {
-  checkPin(pin);
+  checkPin(pin, 'admin');
   const rows = db.prepare('SELECT * FROM registrations ORDER BY created_at DESC').all();
   return {
     headers: EXPORT_COLS.map(c => c[0]),
@@ -537,13 +581,13 @@ API.adminData = ([pin]) => {
 };
 
 API.setRegOpen = ([pin, open]) => {
-  checkPin(pin);
+  checkPin(pin, 'admin');
   db.prepare("UPDATE settings SET value=? WHERE key='reg_open'").run(open ? 'true' : 'false');
   return !!open;
 };
 
 API.resendTicket = async ([pin, id], req) => {
-  checkPin(pin);
+  checkPin(pin, 'admin');
   const r = getRow(id);
   if (!r) throw new UserError('Not found');
   if (!mailer) throw new UserError('Email is not configured');
@@ -570,7 +614,7 @@ API.setStatus = ([pin, ids, status, staff], req) => {
 
 /** Sends a test email with a sample pass, so admins can check the email setup. */
 API.testEmail = async ([pin, to], req) => {
-  checkPin(pin);
+  checkPin(pin, 'admin');
   to = normEmail(to);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new UserError('Type a valid email address');
   if (!mailer) throw new UserError('Email is OFF on the server. ' + (MAIL_WARN || 'Set GMAIL_SCRIPT_URL and GMAIL_SCRIPT_SECRET in Railway, then Deploy.'));
@@ -587,7 +631,7 @@ API.testEmail = async ([pin, to], req) => {
 
 /** Email the QR card now to the given approved people (sent one by one in the background). */
 API.sendCards = ([pin, ids], req) => {
-  checkPin(pin);
+  checkPin(pin, 'admin');
   if (!mailer) throw new UserError('Email is OFF on the server. ' + (MAIL_WARN || 'Set GMAIL_SCRIPT_URL and GMAIL_SCRIPT_SECRET in Railway, then Deploy.'));
   ids = (Array.isArray(ids) ? ids : [ids]).map(extractId).slice(0, 1000);
   const base = baseUrl(req), mark = db.prepare("UPDATE registrations SET email_sent='QUEUED' WHERE id=?");
@@ -601,7 +645,7 @@ API.sendCards = ([pin, ids], req) => {
 };
 
 API.deleteRegistration = ([pin, id]) => {
-  checkPin(pin);
+  checkPin(pin, 'admin');
   return db.prepare('DELETE FROM registrations WHERE id=?').run(extractId(id)).changes > 0;
 };
 
@@ -658,7 +702,7 @@ app.post('/api/:fn', async (req, res) => {
 });
 
 app.get('/api/export.csv', (req, res) => {
-  try { checkPin(req.query.pin || req.get('x-pin')); } catch (e) { return res.status(403).send(e.message); }
+  try { checkPin(req.query.pin || req.get('x-pin'), 'admin'); } catch (e) { return res.status(403).send(e.message); }
   const cell = v => { v = String(v ?? ''); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   const rows = db.prepare('SELECT * FROM registrations ORDER BY created_at').all();
   const lines = [EXPORT_COLS.map(c => cell(c[0])).join(',')]

@@ -16,7 +16,12 @@ Without the volume, every redeploy deletes the database.
 ## 3. Set the variables (service → Variables)
 | Name | Value |
 |---|---|
-| `STAFF_PIN` | a 6+ digit PIN for staff/admin, e.g. `582917` |
+| `ADMIN_USERNAME` | the admin sign-in name, e.g. `kdey` (opens Admin and Check-in) |
+| `ADMIN_PASSWORD` | the admin password (at least 4 characters; use a long one) |
+| `STAFF_USERNAME` | optional: a check-in-only sign-in name, e.g. `staff` |
+| `STAFF_PASSWORD` | optional: the password for that check-in account |
+| `STAFF_ACCOUNTS` | optional: more check-in accounts, `name1:pass1,name2:pass2` |
+| `STAFF_PIN` | old setting: used only when no admin account is set (sign in as `admin` with this PIN) |
 | `PUBLIC_URL` | your public address from step 4, e.g. `https://attendance-production.up.railway.app` (no trailing slash) |
 | `GMAIL_SCRIPT_URL` | the Web app URL of the Google Apps Script mail sender (see "Email" below) |
 | `GMAIL_SCRIPT_SECRET` | the same secret word you typed in the script |
