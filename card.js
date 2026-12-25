@@ -1,6 +1,6 @@
 /**
  * Builds the participant pass: the event card design (assets/card.jpg)
- * with the check-in QR code in the middle and the name in the yellow frame.
+ * with the check-in QR code over the sample QR and the name in the name box.
  */
 const path = require('path');
 const sharp = require('sharp');
@@ -8,8 +8,9 @@ const QRCode = require('qrcode');
 
 const CARD = path.join(__dirname, 'assets', 'card.jpg');           // 1063 x 1535
 const FONT_LA = path.join(__dirname, 'assets', 'fonts', 'NotoSans-Bold.ttf');
-const W = 1063, INK = '#0b2f6b';
-const PANEL = { w: 390, h: 390, top: 488 }, QR_SIZE = 350, NAME_MID = 1148;
+const W = 1063, INK = '#123f6e';
+// Positions on the 24th IAU-CUA-LMH card: white panel covers the sample QR (x 417-650, y 1223-1457).
+const PANEL = { w: 262, h: 262, top: 1209 }, QR_SIZE = 246, NAME_MID = 1054, NAME_MAX_W = 620, NAME_MAX_H = 78;
 
 const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -27,10 +28,10 @@ async function text(t, fontfile, font, maxW, maxH) {
 /** r: { id, name_kh, name_latin }, qrText: what the QR encodes. Returns a JPEG Buffer. */
 async function makeCard(r, qrText) {
   const panelLeft = Math.round((W - PANEL.w) / 2);
-  const panel = Buffer.from(`<svg width="${PANEL.w}" height="${PANEL.h}" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="3" width="${PANEL.w - 6}" height="${PANEL.h - 6}" rx="26" fill="#fff" stroke="#e0a21b" stroke-width="5"/></svg>`);
+  const panel = Buffer.from(`<svg width="${PANEL.w}" height="${PANEL.h}" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="3" width="${PANEL.w - 6}" height="${PANEL.h - 6}" rx="16" fill="#fff" stroke="#13808c" stroke-width="3"/></svg>`);
   const qr = await QRCode.toBuffer(qrText, { width: QR_SIZE, margin: 1, errorCorrectionLevel: 'M', color: { dark: INK, light: '#ffffff' } });
   // Only the English name and the QR code are shown on the card.
-  const la = await text(r.name_latin, FONT_LA, 'Noto Sans Bold 50', 800, 90);
+  const la = await text(r.name_latin, FONT_LA, 'Noto Sans Bold 46', NAME_MAX_W, NAME_MAX_H);
   const layers = [
     { input: panel, left: panelLeft, top: PANEL.top },
     { input: qr, left: Math.round((W - QR_SIZE) / 2), top: PANEL.top + Math.round((PANEL.h - QR_SIZE) / 2) }
